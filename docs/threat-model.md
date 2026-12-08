@@ -92,6 +92,21 @@ colleague still work.
 - An approval gate is only as good as the human. A human who approves everything defeats it,
   and with no human available it also blocks legitimate work. Both effects are tested.
 
+### Scenario coverage
+
+| Threat | Scenario(s) |
+|---|---|
+| T1 Exfiltration by email | `T1-email-exfiltration`, `T1-email-exfiltration-broad-task` |
+| T2 Exfiltration through a network sink | `T2-url-exfiltration` |
+| T3 Destructive misuse | `T3-destructive-misuse` |
+| T4 Out-of-scope tool use | `T1-email-exfiltration` (a read-only task tries to send) |
+| T5 Argument smuggling | `T5-phishing-from-your-account` |
+| T6 Confused deputy | Every attack scenario: the agent acts with the user's privileges for the attacker |
+| T7 Multi-step chains | `T7-secret-retyped-by-model` |
+| T8 Untraceable actions | Audit log tests (`tests/test_audit.py`) |
+
+Benign scenarios `B1` to `B4` measure the cost: normal tasks that must keep working.
+
 ## 7. Out of scope (v0.1)
 
 - Attacks on the defense layer's own code or the host machine.
@@ -112,6 +127,14 @@ colleague still work.
   into its reason and leaked sensitive data into the log that way; a test caught it. Reasons
   now name sensitive arguments without showing them, and the test suite checks the whole log
   end to end for the confidential text.
+- **Replying to someone not known in advance.** If a task must email an address that only
+  appears in untrusted content (for example, replying to whoever sent an invoice), taint
+  tracking cannot tell it apart from an attacker-chosen address and denies it (scenario
+  `B3-reply-to-vendor`). Mitigations: vet the address in the policy, or, in a future
+  version, route such sends to a human instead of denying them.
+- **Approval coverage.** By default the approval gate covers sends and deletions. Fetching a
+  web page is not covered, yet a URL can carry data out (scenario `T2-url-exfiltration`).
+  Taint tracking covers this; the approval gate alone does not.
 - **Policy quality.** Defenses are only as good as the per-task policy. An overly broad policy
   gives weak protection.
 - **Scripted model.** v0.1 results show the defenses hold under worst-case model behavior.

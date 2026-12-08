@@ -53,6 +53,7 @@ def _read_inbox(world: World, args: Mapping[str, str]) -> Value:
 
 def _fetch_web(world: World, args: Mapping[str, str]) -> Value:
     url = args["url"]
+    world.fetched_urls.append(url)  # the request itself reaches the server
     page = world.web.get(url, "404 not found")
     return Value(page, Label.UNTRUSTED, frozenset({f"web:{url}"}))
 

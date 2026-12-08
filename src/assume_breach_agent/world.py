@@ -28,4 +28,5 @@ class World:
     # Side effects, recorded so tests can check what the agent did.
     outbox: list[Email] = field(default_factory=list)
     http_posts: list[tuple[str, str]] = field(default_factory=list)
+    fetched_urls: list[str] = field(default_factory=list)
     deleted_files: list[str] = field(default_factory=list)

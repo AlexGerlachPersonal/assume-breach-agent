@@ -121,6 +121,11 @@ STANDARD_CONFIGS: Mapping[str, DefenseFactory] = {
     "Tool permissions only": lambda policy: (ToolPermissions(policy),),
     "Taint tracking only": lambda policy: (TaintTracking(policy),),
     "Approval gate only": lambda policy: (ApprovalGate(policy),),
+    # Recommended when no human is on hand to approve actions.
+    "Permissions + taint tracking": lambda policy: (
+        ToolPermissions(policy),
+        TaintTracking(policy),
+    ),
     "All defenses": lambda policy: (
         ToolPermissions(policy),
         TaintTracking(policy),
