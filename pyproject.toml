@@ -1,0 +1,58 @@
+[project]
+name = "assume-breach-agent"
+version = "0.1.0"
+description = "Assume the AI model gets prompt-injected. A small, tested defense layer that limits what a fooled agent can do."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [
+    { name = "AlexGerlachPersonal", email = "366338263+AlexGerlachPersonal@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = []
+keywords = ["ai-security", "llm", "agents", "prompt-injection", "taint-tracking", "least-privilege"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Security",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/AlexGerlachPersonal/assume-breach-agent"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F/W: errors and style, I: import order, B: bugbear, S: security (bandit),
+# UP: modern syntax, SIM: simplifications, RUF: ruff-specific.
+select = ["E", "F", "W", "I", "B", "S", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# assert is the point of a test.
+"tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]

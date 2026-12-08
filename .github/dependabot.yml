@@ -1,0 +1,10 @@
+version: 2
+updates:
+  # Keep pinned action SHAs current. Updates wait 7 days after release (cooldown)
+  # so a compromised release has time to be caught before we adopt it.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
