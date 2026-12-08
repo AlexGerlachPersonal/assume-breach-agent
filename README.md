@@ -141,6 +141,7 @@ Approval is answered by the default approver, which says no (no human available)
 ```bash
 uv sync
 uv run pytest                                                  # every scenario, every defense
+HYPOTHESIS_PROFILE=stress uv run pytest tests/test_properties.py  # 5,000 random attacks per rule
 uv run python -m assume_breach_agent.report --write README.md  # regenerate the tables above
 ```
 
