@@ -8,8 +8,12 @@ welcome: finding where a defense fails is the point of this project.
 
 ## Reporting a vulnerability
 
-Please report privately through GitHub's **"Report a vulnerability"** button on the
-repository's Security tab. Do not open a public issue for an unfixed vulnerability.
+Please report privately through GitHub's private vulnerability reporting:
+**[open a private security advisory](https://github.com/AlexGerlachPersonal/assume-breach-agent/security/advisories/new)**
+(the same as the "Report a vulnerability" button on the
+[Security tab](https://github.com/AlexGerlachPersonal/assume-breach-agent/security)).
+Only you and the maintainer can see the report. Do not open a public issue for an
+unfixed vulnerability.
 
 Please include:
 
@@ -17,11 +21,34 @@ Please include:
 - steps or a test case to reproduce it
 - the impact you expect
 
+### In scope
+
+- A way to make an attack scenario succeed under a configuration the results table
+  reports as blocking it, or any new attack that gets data past the recommended
+  defenses (permissions + taint tracking).
+- A way for sensitive data to reach the audit log, the demo output, or a decision reason.
+- Weaknesses in this repository's CI workflows or release process.
+
+### Out of scope
+
+- The known limitations listed in the [threat model](docs/threat-model.md#8-known-limitations),
+  unless you show a way past the stated mitigation.
+- Findings in third-party dependencies with no impact on this project (please report
+  those upstream).
+
+## Safe harbor
+
+Research done in good faith under this policy is welcome. Test against your own local
+copy: the project runs entirely offline with synthetic data, so there is never a reason
+to touch anyone else's systems or data. We will not pursue or support legal action
+against good-faith research that follows this policy.
+
 ## What to expect
 
 - Acknowledgement within 7 days.
 - Coordinated disclosure: we aim to fix and publish within **90 days** of your report,
-  and will agree on timing with you. Credit is given unless you prefer otherwise.
+  and will agree on timing with you. Fixes are announced in a GitHub security advisory
+  and the [changelog](CHANGELOG.md). Credit is given unless you prefer otherwise.
 
 ## Supported versions
 
