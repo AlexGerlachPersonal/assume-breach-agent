@@ -8,3 +8,14 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+  # Python dependencies (uv.lock). Same 7-day cooldown, grouped into one weekly PR.
+  # Security updates are enabled separately and bypass the cooldown.
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      python-dependencies:
+        patterns: ["*"]

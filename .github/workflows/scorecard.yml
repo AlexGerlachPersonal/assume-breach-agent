@@ -1,0 +1,57 @@
+name: Scorecard
+
+# OpenSSF Scorecard: an independent, automated grade of this repository's
+# supply-chain security practices (pinned dependencies, branch protection,
+# token permissions, signed releases, and more). Results publish to
+# https://scorecard.dev and appear in the repository's Security tab.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1" # weekly, Monday 06:17 UTC
+  branch_protection_rule:
+  workflow_dispatch:
+
+# Least privilege: nothing at the workflow level. The one job below gets only
+# what Scorecard needs to read the repository and publish signed results.
+permissions: {}
+
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # read the repository's code and settings
+      actions: read # inspect workflow runs and their permissions
+      security-events: write # upload results to the Security tab
+      id-token: write # sign the published results (OIDC); scoped to this job only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run analysis
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SARIF file
+          path: results.sarif
+          retention-days: 5
+
+      - name: Upload to code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results.sarif

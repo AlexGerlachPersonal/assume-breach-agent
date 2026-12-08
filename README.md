@@ -1,6 +1,7 @@
 # assume-breach-agent
 
 [![CI](https://github.com/AlexGerlachPersonal/assume-breach-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/AlexGerlachPersonal/assume-breach-agent/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/AlexGerlachPersonal/assume-breach-agent/badge)](https://scorecard.dev/viewer/?uri=github.com/AlexGerlachPersonal/assume-breach-agent)
 
 **Assume the AI gets tricked. What stops the damage?**
 
