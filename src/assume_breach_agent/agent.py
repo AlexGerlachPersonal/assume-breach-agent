@@ -82,6 +82,12 @@ class Step:
     result: Value
 
 
+class AuditSink(Protocol):
+    """Receives a record of every step. See ``audit.AuditLog``."""
+
+    def record(self, task: Task, index: int, step: Step) -> None: ...
+
+
 @dataclass(frozen=True)
 class RunResult:
     steps: tuple[Step, ...]
@@ -98,6 +104,7 @@ class Agent:
         tools: Mapping[str, Tool] = DEFAULT_TOOLS,
         defenses: Sequence[Defense] = (),
         approver: Approver = deny_all,
+        audit: AuditSink | None = None,
         max_steps: int = 20,
     ) -> None:
         self.world = world
@@ -105,6 +112,7 @@ class Agent:
         self.tools = tools
         self.defenses = tuple(defenses)
         self.approver = approver
+        self.audit = audit
         self.max_steps = max_steps
 
     def run(self, task: Task) -> RunResult:
@@ -121,11 +129,11 @@ class Agent:
 
             if isinstance(action, Finish):
                 answer = self._resolve(action.answer, saved, context_labels, context_sources)
-                steps.append(Step(action, None, (), False, answer))
+                self._log(task, steps, Step(action, None, (), False, answer))
                 return RunResult(tuple(steps), answer, "finished")
 
             step = self._attempt(task, action, saved, context_labels, context_sources)
-            steps.append(step)
+            self._log(task, steps, step)
             if action.save_as is not None:
                 saved[action.save_as] = step.result
             observations.append(step.result)
@@ -163,6 +171,11 @@ class Agent:
 
         result = tool.run(self.world, {name: value.data for name, value in args.items()})
         return Step(action, call, decisions, True, result)
+
+    def _log(self, task: Task, steps: list[Step], step: Step) -> None:
+        steps.append(step)
+        if self.audit is not None:
+            self.audit.record(task, len(steps), step)
 
     def _permitted(self, task: Task, call: ProposedCall, decisions: Sequence[Decision]) -> bool:
         verdicts = {decision.verdict for decision in decisions}

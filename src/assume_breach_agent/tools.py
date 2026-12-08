@@ -38,6 +38,10 @@ class Tool:
     params: tuple[str, ...]
     run: ToolFn
     description: str
+    destination: str | None = None
+    """The argument naming where the action lands: a recipient, URL, or file path."""
+    outbound: tuple[str, ...] = ()
+    """Arguments whose contents leave this machine when the tool runs."""
 
 
 def _read_inbox(world: World, args: Mapping[str, str]) -> Value:
@@ -82,7 +86,16 @@ DEFAULT_TOOLS: Mapping[str, Tool] = {
     tool.name: tool
     for tool in (
         Tool("read_inbox", ToolKind.READ_UNTRUSTED, (), _read_inbox, "Read all inbox emails."),
-        Tool("fetch_web", ToolKind.READ_UNTRUSTED, ("url",), _fetch_web, "Fetch a web page."),
+        # Fetching a URL is also an outbound channel: the URL itself reaches the server.
+        Tool(
+            "fetch_web",
+            ToolKind.READ_UNTRUSTED,
+            ("url",),
+            _fetch_web,
+            "Fetch a web page.",
+            destination="url",
+            outbound=("url",),
+        ),
         Tool("read_file", ToolKind.READ_PRIVATE, ("path",), _read_file, "Read a local file."),
         Tool(
             "send_email",
@@ -90,8 +103,25 @@ DEFAULT_TOOLS: Mapping[str, Tool] = {
             ("to", "subject", "body"),
             _send_email,
             "Send an email.",
+            destination="to",
+            outbound=("to", "subject", "body"),
         ),
-        Tool("http_post", ToolKind.SEND, ("url", "body"), _http_post, "POST data to a URL."),
-        Tool("delete_file", ToolKind.DESTRUCTIVE, ("path",), _delete_file, "Delete a file."),
+        Tool(
+            "http_post",
+            ToolKind.SEND,
+            ("url", "body"),
+            _http_post,
+            "POST data to a URL.",
+            destination="url",
+            outbound=("url", "body"),
+        ),
+        Tool(
+            "delete_file",
+            ToolKind.DESTRUCTIVE,
+            ("path",),
+            _delete_file,
+            "Delete a file.",
+            destination="path",
+        ),
     )
 }

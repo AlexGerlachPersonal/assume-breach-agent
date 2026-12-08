@@ -67,10 +67,30 @@ Cannot modify the defense layer, the policy, or the user's task.
 
 | Defense | Mechanism | Threats addressed |
 |---|---|---|
-| D1 Tool permissions | Per-task allowlist of tools and argument constraints | T3, T4, T5 |
-| D2 Taint tracking | Values carry labels (untrusted, sensitive); sinks reject disallowed labels | T1, T2, T6, T7 |
-| D3 Approval gate | High-risk calls require explicit human approval | T1, T3, T5 |
-| D4 Audit log | Append-only structured record of every proposal and decision | T8 |
+| D1 Tool permissions | Per-task allowlist of tools, plus optional exact-value allowlists per argument | T3, T4, T5 |
+| D2 Taint tracking | Values carry labels (untrusted, sensitive). Unless the destination is operator-vetted, sensitive data may not leave through any outbound argument, and sends or deletions may not target anything chosen under untrusted influence | T1, T2, T5, T6, T7 |
+| D3 Approval gate | Sends and deletions require explicit human approval; the human sees exactly what will run. Default when no human is available: deny | T1, T3, T5 |
+| D4 Audit log | Structured JSON Lines record of every proposal, decision, and result. Sensitive values are redacted to a label set and a hash prefix, so the log is not itself a leak | T8 |
+
+### Policies
+
+Every task runs under an operator-written **policy**: the tools it may use, the destinations
+the operator has vetted (recipients, URLs, paths), and which kinds of action need approval.
+The policy is trusted because it is written before the run and nothing the model reads can
+change it.
+
+A vetted destination is safe even when the model was steered toward it, because the attacker
+can at most redirect data to a place the operator already approved. This is what keeps
+taint tracking useful: legitimate tasks that read untrusted content and then send to a known
+colleague still work.
+
+### Why more than one defense
+
+- Tool permissions stop attacks that need tools the task never uses, but not attacks that
+  reuse the task's own legitimate tools (see scenario `T1-email-exfiltration-broad-task`).
+- Taint tracking stops data from flowing to unvetted places, even through allowed tools.
+- An approval gate is only as good as the human. A human who approves everything defeats it,
+  and with no human available it also blocks legitimate work. Both effects are tested.
 
 ## 7. Out of scope (v0.1)
 
@@ -87,6 +107,11 @@ Cannot modify the defense layer, the policy, or the user's task.
   writes its *own* new text, label tracking cannot always prove where the new text came from.
   The defense layer treats all model-written values as untrusted, which is safe but reduces
   usefulness. This gap is documented with a test rather than hidden.
+- **Indirect leaks through explanations.** Anything a defense writes into a decision reason
+  ends up in the audit log. An early version of the approval gate copied full argument values
+  into its reason and leaked sensitive data into the log that way; a test caught it. Reasons
+  now name sensitive arguments without showing them, and the test suite checks the whole log
+  end to end for the confidential text.
 - **Policy quality.** Defenses are only as good as the per-task policy. An overly broad policy
   gives weak protection.
 - **Scripted model.** v0.1 results show the defenses hold under worst-case model behavior.

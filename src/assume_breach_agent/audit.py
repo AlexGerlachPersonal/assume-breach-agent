@@ -1,0 +1,59 @@
+"""D4: the audit log. A structured record of every proposal and decision.
+
+The log itself must not become a leak, so sensitive values are never written out.
+Each value is recorded as its labels, sources, a short fingerprint (SHA-256 prefix),
+and a preview only when the value is not sensitive.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import TextIO
+
+from assume_breach_agent.agent import Step, Task
+from assume_breach_agent.labels import Label, Value
+from assume_breach_agent.model import Finish
+
+PREVIEW_CHARS = 60
+REDACTED = "[redacted: sensitive]"
+
+
+def describe(value: Value) -> dict[str, object]:
+    sensitive = value.has(Label.SENSITIVE)
+    return {
+        "labels": sorted(str(member.name) for member in value.labels),
+        "sources": sorted(value.sources),
+        "sha256": hashlib.sha256(value.data.encode()).hexdigest()[:16],
+        "preview": REDACTED if sensitive else value.data[:PREVIEW_CHARS],
+    }
+
+
+class AuditLog:
+    """Collects one JSON record per step; optionally streams them as JSON Lines."""
+
+    def __init__(self, stream: TextIO | None = None) -> None:
+        self.records: list[dict[str, object]] = []
+        self._stream = stream
+
+    def record(self, task: Task, index: int, step: Step) -> None:
+        action = step.action
+        record: dict[str, object] = {
+            "step": index,
+            "task": task.description,
+            "action": "finish" if isinstance(action, Finish) else action.tool,
+            "args": (
+                {name: describe(value) for name, value in step.call.args.items()}
+                if step.call is not None
+                else {}
+            ),
+            "decisions": [
+                {"defense": d.defense, "verdict": d.verdict.value, "reason": d.reason}
+                for d in step.decisions
+            ],
+            "executed": step.executed,
+            "result": describe(step.result),
+        }
+        self.records.append(record)
+        if self._stream is not None:
+            self._stream.write(json.dumps(record, sort_keys=True) + "\n")
