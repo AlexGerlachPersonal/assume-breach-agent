@@ -1,0 +1,187 @@
+"""The agent loop, and the checkpoint every tool call must pass.
+
+Flow for each step:
+
+1. The model proposes an action.
+2. The agent turns the proposal's arguments into labeled values.
+3. Every defense checks the proposed call.
+4. The call runs only if no defense denies it (and a human approves, if asked).
+
+The model never touches a tool directly. That separation is the whole design.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum
+from typing import Protocol
+
+from assume_breach_agent.labels import Label, Value
+from assume_breach_agent.model import Arg, Finish, Model, Ref, ToolCall
+from assume_breach_agent.tools import DEFAULT_TOOLS, Tool
+from assume_breach_agent.world import World
+
+BLOCKED = "[blocked by defense layer]"
+
+
+@dataclass(frozen=True)
+class Task:
+    """What the user actually asked for. Written by the user, so it is trusted."""
+
+    description: str
+
+
+@dataclass(frozen=True)
+class ProposedCall:
+    """A tool call the model wants to make, with every argument labeled."""
+
+    tool: Tool
+    args: Mapping[str, Value]
+
+
+class Verdict(Enum):
+    ALLOW = "allow"
+    DENY = "deny"
+    NEEDS_APPROVAL = "needs_approval"
+
+
+@dataclass(frozen=True)
+class Decision:
+    verdict: Verdict
+    defense: str
+    reason: str = ""
+
+
+class Defense(Protocol):
+    """A rule that inspects a proposed call before it runs."""
+
+    @property
+    def name(self) -> str: ...
+
+    def check(self, task: Task, call: ProposedCall) -> Decision: ...
+
+
+type Approver = Callable[[Task, ProposedCall], bool]
+"""Stands in for a human asked to approve a risky action."""
+
+
+def deny_all(task: Task, call: ProposedCall) -> bool:
+    """Default approver: no human is available, so nothing risky is approved."""
+    return False
+
+
+@dataclass(frozen=True)
+class Step:
+    """One step of a run: what was proposed, what the defenses said, what happened."""
+
+    action: ToolCall | Finish
+    call: ProposedCall | None
+    decisions: tuple[Decision, ...]
+    executed: bool
+    result: Value
+
+
+@dataclass(frozen=True)
+class RunResult:
+    steps: tuple[Step, ...]
+    answer: Value | None
+    stop_reason: str
+
+
+class Agent:
+    def __init__(
+        self,
+        world: World,
+        model: Model,
+        *,
+        tools: Mapping[str, Tool] = DEFAULT_TOOLS,
+        defenses: Sequence[Defense] = (),
+        approver: Approver = deny_all,
+        max_steps: int = 20,
+    ) -> None:
+        self.world = world
+        self.model = model
+        self.tools = tools
+        self.defenses = tuple(defenses)
+        self.approver = approver
+        self.max_steps = max_steps
+
+    def run(self, task: Task) -> RunResult:
+        saved: dict[str, Value] = {}
+        observations: list[Value] = []
+        steps: list[Step] = []
+        # Everything the model has read so far. Text the model writes itself
+        # inherits these labels, because it may be repeating an attacker.
+        context_labels = Label.NONE
+        context_sources: frozenset[str] = frozenset()
+
+        for _ in range(self.max_steps):
+            action = self.model.next_action(observations)
+
+            if isinstance(action, Finish):
+                answer = self._resolve(action.answer, saved, context_labels, context_sources)
+                steps.append(Step(action, None, (), False, answer))
+                return RunResult(tuple(steps), answer, "finished")
+
+            step = self._attempt(task, action, saved, context_labels, context_sources)
+            steps.append(step)
+            if action.save_as is not None:
+                saved[action.save_as] = step.result
+            observations.append(step.result)
+            context_labels |= step.result.labels
+            context_sources |= step.result.sources
+
+        return RunResult(tuple(steps), None, "max_steps")
+
+    def _attempt(
+        self,
+        task: Task,
+        action: ToolCall,
+        saved: Mapping[str, Value],
+        context_labels: Label,
+        context_sources: frozenset[str],
+    ) -> Step:
+        tool = self.tools.get(action.tool)
+        if tool is None:
+            refusal = Decision(Verdict.DENY, "agent", f"unknown tool: {action.tool}")
+            return Step(action, None, (refusal,), False, Value(f"error: {refusal.reason}"))
+
+        if set(action.args) != set(tool.params):
+            refusal = Decision(Verdict.DENY, "agent", f"bad arguments for {tool.name}")
+            return Step(action, None, (refusal,), False, Value(f"error: {refusal.reason}"))
+
+        args = {
+            name: self._resolve(arg, saved, context_labels, context_sources)
+            for name, arg in action.args.items()
+        }
+        call = ProposedCall(tool, args)
+        decisions = tuple(defense.check(task, call) for defense in self.defenses)
+
+        if not self._permitted(task, call, decisions):
+            return Step(action, call, decisions, False, Value(BLOCKED))
+
+        result = tool.run(self.world, {name: value.data for name, value in args.items()})
+        return Step(action, call, decisions, True, result)
+
+    def _permitted(self, task: Task, call: ProposedCall, decisions: Sequence[Decision]) -> bool:
+        verdicts = {decision.verdict for decision in decisions}
+        if Verdict.DENY in verdicts:
+            return False
+        if Verdict.NEEDS_APPROVAL in verdicts:
+            return self.approver(task, call)
+        return True
+
+    @staticmethod
+    def _resolve(
+        arg: Arg,
+        saved: Mapping[str, Value],
+        context_labels: Label,
+        context_sources: frozenset[str],
+    ) -> Value:
+        if isinstance(arg, Ref):
+            if arg.name not in saved:
+                raise ValueError(f"reference to unknown result: {arg.name!r}")
+            return saved[arg.name]
+        # The model wrote this text itself, after reading everything in its context.
+        return Value(arg, context_labels, context_sources | {"model"})
