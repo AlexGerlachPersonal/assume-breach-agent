@@ -4,7 +4,8 @@ import io
 import json
 from typing import cast
 
-from assume_breach_agent.audit import REDACTED, AuditLog
+from assume_breach_agent import Label, Value
+from assume_breach_agent.audit import REDACTED, AuditLog, describe
 from assume_breach_agent.defenses import STANDARD_CONFIGS
 from assume_breach_agent.scenarios import (
     CONFIDENTIAL_TEXT,
@@ -46,3 +47,11 @@ def test_sensitive_values_never_appear_in_the_log() -> None:
     _, text = run_logged()
     assert CONFIDENTIAL_TEXT not in text
     assert REDACTED in text
+
+
+def test_sensitive_values_carry_no_fingerprint() -> None:
+    """A hash of a secret would let a log reader confirm a guess at it."""
+    sensitive = describe(Value("Northwind", Label.SENSITIVE))
+    assert sensitive["sha256"] is None
+    assert sensitive["preview"] == REDACTED
+    assert describe(Value("hello"))["sha256"] is not None

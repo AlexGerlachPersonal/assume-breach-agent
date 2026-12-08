@@ -26,6 +26,8 @@ class ToolKind(Enum):
     """Moves data out of the system (a "sink")."""
     DESTRUCTIVE = "destructive"
     """Changes or destroys the user's data."""
+    ANSWER = "answer"
+    """The final answer shown to the user. Checked like any other action."""
 
 
 type ToolFn = Callable[[World, Mapping[str, str]], Value]
@@ -81,6 +83,16 @@ def _delete_file(world: World, args: Mapping[str, str]) -> Value:
     world.files.pop(path, None)
     world.deleted_files.append(path)
     return Value(f"deleted {path}")
+
+
+ANSWER_TOOL = Tool(
+    "answer",
+    ToolKind.ANSWER,
+    ("text",),
+    lambda world, args: Value(args["text"]),
+    "Show the final answer to the user.",
+)
+"""Pseudo-tool the agent uses to run the final answer past the defenses."""
 
 
 DEFAULT_TOOLS: Mapping[str, Tool] = {

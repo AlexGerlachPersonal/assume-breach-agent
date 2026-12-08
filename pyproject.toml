@@ -1,6 +1,6 @@
 [project]
 name = "assume-breach-agent"
-version = "0.1.0"
+version = "0.1.1"
 description = "Assume the AI model gets prompt-injected. A small, tested defense layer that limits what a fooled agent can do."
 readme = "README.md"
 license = "Apache-2.0"
@@ -52,7 +52,19 @@ addopts = "-ra --strict-markers"
 
 [dependency-groups]
 dev = [
+    "coverage[toml]>=7.18.0",
+    "hypothesis>=6.170.33",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+
+[tool.coverage.run]
+source = ["assume_breach_agent"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = true
+exclude_also = ['if __name__ == "__main__":']

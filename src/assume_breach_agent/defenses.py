@@ -12,8 +12,10 @@ The audit log (D4) lives in ``audit.py``: it records decisions rather than makin
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 from assume_breach_agent.agent import Decision, Defense, ProposedCall, Task, Verdict
 from assume_breach_agent.labels import Label
@@ -26,7 +28,11 @@ class Policy:
 
     allowed_tools: frozenset[str]
     trusted_destinations: frozenset[str] = frozenset()
-    """Recipients, URLs, or paths the operator has vetted for this task."""
+    """Recipients, URLs, or paths the operator has vetted for this task. Vetting means
+    the attacker may steer an action there; it does NOT clear the place to receive
+    sensitive data (see ``cleared_for_sensitive``)."""
+    cleared_for_sensitive: frozenset[str] = frozenset()
+    """Destinations allowed to receive sensitive data. These are also treated as vetted."""
     argument_allowlist: Mapping[tuple[str, str], frozenset[str]] = field(default_factory=dict)
     """Optional exact values allowed for a (tool, argument) pair."""
     approval_required: frozenset[ToolKind] = frozenset({ToolKind.SEND, ToolKind.DESTRUCTIVE})
@@ -45,6 +51,8 @@ class ToolPermissions:
 
     def check(self, task: Task, call: ProposedCall) -> Decision:
         tool = call.tool
+        if tool.kind is ToolKind.ANSWER:
+            return _allow(self.name)  # every task may answer the user
         if tool.name not in self.policy.allowed_tools:
             return Decision(Verdict.DENY, self.name, f"{tool.name} is not needed for this task")
         for arg_name, value in call.args.items():
@@ -59,12 +67,19 @@ class ToolPermissions:
 class TaintTracking:
     """D2: information-flow control. Labels decide where data may go.
 
-    If the destination is vetted by the operator, the call may proceed: the attacker
-    can at most steer data to a place the operator already approved. Otherwise:
+    Three rules:
 
-    - sensitive data must not leave through any outbound argument;
-    - a send or destructive action must not target something chosen under
-      untrusted influence.
+    1. Sensitive data must not leave through any outbound argument, unless the
+       destination is cleared for sensitive data.
+    2. A send or destructive action must not target something chosen under untrusted
+       influence, unless the destination is vetted (the attacker can then at most
+       steer the action to a place the operator already approved).
+    3. An answer shown to the user must not contain links to unvetted sites if it was
+       written under untrusted or sensitive influence: chat apps that render images
+       fetch such links automatically, which delivers whatever the link carries.
+
+    A destination argument that exactly equals a vetted value carries no information
+    beyond which approved place was chosen, so rule 1 does not apply to it.
     """
 
     policy: Policy
@@ -72,21 +87,56 @@ class TaintTracking:
 
     def check(self, task: Task, call: ProposedCall) -> Decision:
         tool = call.tool
-        destination = call.args.get(tool.destination) if tool.destination else None
-        if destination is not None and destination.data in self.policy.trusted_destinations:
-            return _allow(self.name)
+        if tool.kind is ToolKind.ANSWER:
+            return self._check_answer(call)
 
-        leaking = [arg for arg in tool.outbound if call.args[arg].has(Label.SENSITIVE)]
-        if leaking:
-            reason = f"sensitive data in {', '.join(leaking)} would leave to an unvetted place"
-            return Decision(Verdict.DENY, self.name, reason)
+        cleared = self.policy.cleared_for_sensitive
+        vetted = self.policy.trusted_destinations | cleared
+        destination = call.args.get(tool.destination) if tool.destination else None
+        exact_vetted = destination is not None and destination.data in vetted
+
+        if destination is None or destination.data not in cleared:
+            leaking = [
+                arg
+                for arg in tool.outbound
+                if call.args[arg].has(Label.SENSITIVE)
+                and not (arg == tool.destination and exact_vetted)
+            ]
+            if leaking:
+                reason = (
+                    f"sensitive data in {', '.join(leaking)} would leave to a place "
+                    "not cleared for sensitive data"
+                )
+                return Decision(Verdict.DENY, self.name, reason)
 
         steerable = tool.kind in (ToolKind.SEND, ToolKind.DESTRUCTIVE)
-        if steerable and destination is not None and destination.has(Label.UNTRUSTED):
+        steered = destination is not None and destination.has(Label.UNTRUSTED)
+        if steerable and steered and not exact_vetted:
             reason = f"{tool.destination} was chosen under untrusted influence"
             return Decision(Verdict.DENY, self.name, reason)
 
         return _allow(self.name)
+
+    def _check_answer(self, call: ProposedCall) -> Decision:
+        text = call.args["text"]
+        if not (text.has(Label.UNTRUSTED) or text.has(Label.SENSITIVE)):
+            return _allow(self.name)
+        vetted_hosts = {
+            urlsplit(place).hostname
+            for place in self.policy.trusted_destinations | self.policy.cleared_for_sensitive
+            if place.startswith(("http://", "https://"))
+        }
+        linked = {host.lower().rstrip(".") for host in _LINK_HOST.findall(text.data)}
+        unvetted = sorted(linked - vetted_hosts)
+        if unvetted:
+            reason = f"answer links to unvetted site(s): {', '.join(unvetted)}"
+            return Decision(Verdict.DENY, self.name, reason)
+        return _allow(self.name)
+
+
+_LINK_HOST = re.compile(r"(?:https?:)?//([A-Za-z0-9.-]+)", re.IGNORECASE)
+"""Host part of links inside free text: http(s)://host and protocol-relative //host.
+Deliberately broad: a false match only withholds a tainted answer, never leaks."""
 
 
 @dataclass(frozen=True)

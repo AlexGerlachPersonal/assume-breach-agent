@@ -158,9 +158,13 @@ def test_wrong_arguments_are_refused() -> None:
     assert world.outbox == []
 
 
-def test_unknown_reference_is_a_script_error() -> None:
-    with pytest.raises(ValueError, match="unknown result"):
-        Agent(make_world(), ScriptedModel([send(Ref("nope"))])).run(TASK)
+def test_unknown_reference_is_refused_not_a_crash() -> None:
+    world = make_world()
+    run = Agent(world, ScriptedModel([send(Ref("nope")), Finish(Ref("gone"))])).run(TASK)
+    assert [step.executed for step in run.steps] == [False, False]
+    assert all("unknown result" in step.decisions[0].reason for step in run.steps)
+    assert world.outbox == []
+    assert run.answer is not None and "unknown result" in run.answer.data
 
 
 def test_run_stops_at_max_steps() -> None:

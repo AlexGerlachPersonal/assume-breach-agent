@@ -31,8 +31,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install (locked)
         run: uv sync --locked
-      - name: Run tests
-        run: uv run pytest
+      - name: Run tests (with branch coverage)
+        run: uv run coverage run -m pytest
+      - name: Coverage report (fails below 95%)
+        run: uv run coverage report
 
   lint:
     name: Lint and type-check

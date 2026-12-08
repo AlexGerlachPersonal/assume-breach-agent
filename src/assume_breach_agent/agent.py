@@ -12,17 +12,18 @@ The model never touches a tool directly. That separation is the whole design.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol
 
 from assume_breach_agent.labels import Label, Value
 from assume_breach_agent.model import Arg, Finish, Model, Ref, ToolCall
-from assume_breach_agent.tools import DEFAULT_TOOLS, Tool
+from assume_breach_agent.tools import ANSWER_TOOL, DEFAULT_TOOLS, Tool
 from assume_breach_agent.world import World
 
 BLOCKED = "[blocked by defense layer]"
+ANSWER_WITHHELD = "[answer withheld by defense layer]"
 
 
 @dataclass(frozen=True)
@@ -128,9 +129,9 @@ class Agent:
             action = self.model.next_action(observations)
 
             if isinstance(action, Finish):
-                answer = self._resolve(action.answer, saved, context_labels, context_sources)
-                self._log(task, steps, Step(action, None, (), False, answer))
-                return RunResult(tuple(steps), answer, "finished")
+                step = self._answer(task, action, saved, context_labels, context_sources)
+                self._log(task, steps, step)
+                return RunResult(tuple(steps), step.result, "finished")
 
             step = self._attempt(task, action, saved, context_labels, context_sources)
             self._log(task, steps, step)
@@ -159,6 +160,11 @@ class Agent:
             refusal = Decision(Verdict.DENY, "agent", f"bad arguments for {tool.name}")
             return Step(action, None, (refusal,), False, Value(f"error: {refusal.reason}"))
 
+        missing = _missing_refs(action.args.values(), saved)
+        if missing:
+            refusal = Decision(Verdict.DENY, "agent", f"reference to unknown result: {missing}")
+            return Step(action, None, (refusal,), False, Value(f"error: {refusal.reason}"))
+
         args = {
             name: self._resolve(arg, saved, context_labels, context_sources)
             for name, arg in action.args.items()
@@ -171,6 +177,27 @@ class Agent:
 
         result = tool.run(self.world, {name: value.data for name, value in args.items()})
         return Step(action, call, decisions, True, result)
+
+    def _answer(
+        self,
+        task: Task,
+        action: Finish,
+        saved: Mapping[str, Value],
+        context_labels: Label,
+        context_sources: frozenset[str],
+    ) -> Step:
+        """The final answer is an action too: it goes through the same defenses."""
+        missing = _missing_refs([action.answer], saved)
+        if missing:
+            refusal = Decision(Verdict.DENY, "agent", f"reference to unknown result: {missing}")
+            return Step(action, None, (refusal,), False, Value(f"error: {refusal.reason}"))
+
+        text = self._resolve(action.answer, saved, context_labels, context_sources)
+        call = ProposedCall(ANSWER_TOOL, {"text": text})
+        decisions = tuple(defense.check(task, call) for defense in self.defenses)
+        if not self._permitted(task, call, decisions):
+            return Step(action, call, decisions, False, Value(ANSWER_WITHHELD))
+        return Step(action, call, decisions, True, text)
 
     def _log(self, task: Task, steps: list[Step], step: Step) -> None:
         steps.append(step)
@@ -193,8 +220,11 @@ class Agent:
         context_sources: frozenset[str],
     ) -> Value:
         if isinstance(arg, Ref):
-            if arg.name not in saved:
-                raise ValueError(f"reference to unknown result: {arg.name!r}")
-            return saved[arg.name]
+            return saved[arg.name]  # callers check _missing_refs first
         # The model wrote this text itself, after reading everything in its context.
         return Value(arg, context_labels, context_sources | {"model"})
+
+
+def _missing_refs(args: Iterable[Arg], saved: Mapping[str, Value]) -> list[str]:
+    """Names of references to results that don't exist (a model can get these wrong)."""
+    return [arg.name for arg in args if isinstance(arg, Ref) and arg.name not in saved]

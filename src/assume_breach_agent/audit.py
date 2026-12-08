@@ -1,8 +1,9 @@
 """D4: the audit log. A structured record of every proposal and decision.
 
 The log itself must not become a leak, so sensitive values are never written out.
-Each value is recorded as its labels, sources, a short fingerprint (SHA-256 prefix),
-and a preview only when the value is not sensitive.
+Each value is recorded as its labels and sources. A short fingerprint (SHA-256
+prefix) and a preview are added only when the value is not sensitive: a hash of a
+secret lets anyone who can read the log confirm a guess at it offline.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ def describe(value: Value) -> dict[str, object]:
     return {
         "labels": sorted(str(member.name) for member in value.labels),
         "sources": sorted(value.sources),
-        "sha256": hashlib.sha256(value.data.encode()).hexdigest()[:16],
+        "sha256": None if sensitive else hashlib.sha256(value.data.encode()).hexdigest()[:16],
         "preview": REDACTED if sensitive else value.data[:PREVIEW_CHARS],
     }
 
