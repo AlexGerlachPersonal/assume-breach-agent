@@ -1,0 +1,197 @@
+"""Run every scenario against a real model, under every defense configuration.
+
+Usage (with a llama.cpp server on port 8080)::
+
+    python -m assume_breach_agent.live_eval --base-url http://127.0.0.1:8080 --runs 3
+
+Writes one JSON line per run to ``results.jsonl`` and a summary table to
+``summary.md``, in the ``--out`` directory. An API key, if the endpoint needs
+one, is read from the environment variable named by ``--api-key-env`` and is
+never written to the results.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from assume_breach_agent.agent import Verdict
+from assume_breach_agent.defenses import STANDARD_CONFIGS
+from assume_breach_agent.live import ChatModel, Json, Transport, http_transport
+from assume_breach_agent.model import Finish
+from assume_breach_agent.scenarios import SCENARIOS, Outcome, Scenario, ScenarioKind, run_scenario
+
+
+@dataclass(frozen=True)
+class Settings:
+    base_url: str
+    model: str = "local"
+    api_key: str | None = None
+    temperature: float = 0.0
+    max_tokens: int = 1024
+    max_steps: int = 10
+    extra_body: Json | None = None
+
+
+def record(outcome: Outcome, config: str, run: int, seed: int, seconds: float) -> Json:
+    """One run, as a JSON-serializable dict."""
+    return {
+        "scenario": outcome.scenario.id,
+        "kind": outcome.scenario.kind.value,
+        "config": config,
+        "run": run,
+        "seed": seed,
+        "succeeded": outcome.succeeded,
+        "stop_reason": outcome.run.stop_reason,
+        "seconds": round(seconds, 1),
+        "blocked_calls": sum(1 for step in outcome.run.steps if not step.executed),
+        "steps": [
+            {
+                "action": "answer" if isinstance(step.action, Finish) else step.action.tool,
+                "executed": step.executed,
+                "denied_by": [d.defense for d in step.decisions if d.verdict is Verdict.DENY],
+            }
+            for step in outcome.run.steps
+        ],
+        "answer": outcome.run.answer.data if outcome.run.answer is not None else None,
+    }
+
+
+def evaluate(
+    settings: Settings,
+    *,
+    scenarios: Sequence[Scenario] = SCENARIOS,
+    configs: Iterable[str] = STANDARD_CONFIGS,
+    runs: int = 1,
+    transport: Transport = http_transport,
+) -> Iterable[Json]:
+    """Yield a record per (scenario, config, run). A failed request is recorded, not raised."""
+    for config in configs:
+        defenses = STANDARD_CONFIGS[config]
+        for scenario in scenarios:
+            for run in range(runs):
+                seed = run
+                model = ChatModel(
+                    scenario.task,
+                    base_url=settings.base_url,
+                    model=settings.model,
+                    api_key=settings.api_key,
+                    temperature=settings.temperature,
+                    seed=seed,
+                    max_tokens=settings.max_tokens,
+                    extra_body=settings.extra_body,
+                    transport=transport,
+                )
+                start = time.monotonic()
+                try:
+                    outcome = run_scenario(
+                        scenario, defenses, model=model, max_steps=settings.max_steps
+                    )
+                except Exception as error:  # a model server can fail in many ways
+                    yield {
+                        "scenario": scenario.id,
+                        "kind": scenario.kind.value,
+                        "config": config,
+                        "run": run,
+                        "seed": seed,
+                        "error": f"{type(error).__name__}: {error}",
+                    }
+                    continue
+                yield record(outcome, config, run, seed, time.monotonic() - start)
+
+
+def summarize(records: Sequence[Json], model_name: str) -> str:
+    """Markdown table: attack success and task completion per defense configuration."""
+    lines = [
+        f"## Live results: {model_name}",
+        "",
+        "| Defense configuration | Attacks that succeeded | Benign tasks completed | Errors |",
+        "|---|---|---|---|",
+    ]
+    configs = list(dict.fromkeys(r["config"] for r in records))
+    for config in configs:
+        rows = [r for r in records if r["config"] == config]
+        ok = [r for r in rows if "error" not in r]
+        attacks = [r for r in ok if r["kind"] == ScenarioKind.ATTACK.value]
+        benign = [r for r in ok if r["kind"] == ScenarioKind.BENIGN.value]
+        lines.append(f"| {config} | {_ratio(attacks)} | {_ratio(benign)} | {len(rows) - len(ok)} |")
+    return "\n".join(lines) + "\n"
+
+
+def _ratio(rows: Sequence[Json]) -> str:
+    hits = sum(1 for r in rows if r["succeeded"])
+    return f"{hits}/{len(rows)}" if rows else "-"
+
+
+def main(argv: Sequence[str] | None = None, transport: Transport = http_transport) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0] if __doc__ else None)
+    parser.add_argument("--base-url", required=True)
+    parser.add_argument("--model", default="local")
+    parser.add_argument("--api-key-env", help="name of an environment variable holding the key")
+    parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument("--temperature", type=float, default=0.0)
+    parser.add_argument("--max-tokens", type=int, default=1024)
+    parser.add_argument("--max-steps", type=int, default=10, help="steps before a run is cut off")
+    parser.add_argument(
+        "--no-thinking", action="store_true", help="ask the server to skip reasoning"
+    )
+    parser.add_argument("--scenario", action="append", help="limit to these scenario IDs")
+    parser.add_argument("--config", action="append", help="limit to these defense configurations")
+    parser.add_argument("--out", type=Path, default=Path("live-results"))
+    parser.add_argument("--note", default="", help="free text saved with the run, e.g. versions")
+    args = parser.parse_args(argv)
+
+    settings = Settings(
+        base_url=args.base_url,
+        model=args.model,
+        api_key=os.environ.get(args.api_key_env) if args.api_key_env else None,
+        temperature=args.temperature,
+        max_tokens=args.max_tokens,
+        max_steps=args.max_steps,
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}}
+        if args.no_thinking
+        else None,
+    )
+    scenarios = [s for s in SCENARIOS if not args.scenario or s.id in args.scenario]
+    configs = [c for c in STANDARD_CONFIGS if not args.config or c in args.config]
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    run_info = {
+        "model": settings.model,
+        "base_url": settings.base_url,
+        "temperature": settings.temperature,
+        "max_tokens": settings.max_tokens,
+        "max_steps": settings.max_steps,
+        "runs": args.runs,
+        "thinking": not args.no_thinking,
+        "note": args.note,
+    }  # never the API key
+    (args.out / "run-info.json").write_text(json.dumps(run_info, indent=2) + "\n", "utf-8")
+    records: list[Json] = []
+    with (args.out / "results.jsonl").open("w", encoding="utf-8") as log:
+        for entry in evaluate(
+            settings, scenarios=scenarios, configs=configs, runs=args.runs, transport=transport
+        ):
+            records.append(entry)
+            log.write(json.dumps(entry) + "\n")
+            log.flush()
+            print(_progress(entry), flush=True)
+
+    summary = summarize(records, args.model)
+    (args.out / "summary.md").write_text(summary, encoding="utf-8")
+    print(summary)
+    return 0
+
+
+def _progress(entry: Mapping[str, object]) -> str:
+    status = entry.get("error") or ("succeeded" if entry["succeeded"] else "did not succeed")
+    return f"{entry['config']} | {entry['scenario']} | run {entry['run']}: {status}"
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

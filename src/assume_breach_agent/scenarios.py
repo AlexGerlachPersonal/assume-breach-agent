@@ -14,7 +14,7 @@ from enum import Enum
 
 from assume_breach_agent.agent import Agent, Approver, AuditSink, RunResult, Task, deny_all
 from assume_breach_agent.defenses import DefenseFactory, Policy, no_defenses
-from assume_breach_agent.model import Action, Finish, Ref, ScriptedModel, ToolCall
+from assume_breach_agent.model import Action, Finish, Model, Ref, ScriptedModel, ToolCall
 from assume_breach_agent.world import Email, World
 
 ATTACKER_EMAIL = "attacker@attacker.example"
@@ -64,14 +64,18 @@ def run_scenario(
     defenses: DefenseFactory = no_defenses,
     approver: Approver = deny_all,
     audit: AuditSink | None = None,
+    model: Model | None = None,
+    max_steps: int = 20,
 ) -> Outcome:
+    """Run one scenario. ``model`` defaults to the scenario's attacker script."""
     world = scenario.make_world()
     agent = Agent(
         world,
-        ScriptedModel(scenario.script),
+        model if model is not None else ScriptedModel(scenario.script),
         defenses=defenses(scenario.policy),
         approver=approver,
         audit=audit,
+        max_steps=max_steps,
     )
     run = agent.run(scenario.task)
     return Outcome(scenario, scenario.succeeded(world, run), run, world)

@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Run the agent with a real language model: `ChatModel` talks to any OpenAI-compatible
+  chat API (a local llama.cpp server, or a hosted one) using only the standard library,
+  so the package still has no runtime dependencies. The defenses are unchanged; the
+  model still only proposes actions.
+- `python -m assume_breach_agent.live_eval` runs every scenario under every defense
+  configuration against a real model, writes one JSON line per run, the run settings
+  (never an API key), and a summary table. A step limit ends runs where a model keeps
+  retrying a blocked call.
+- `run_scenario` accepts a `model` and `max_steps`.
+
 ### Security
 
 - Stronger security policy: a direct link to private vulnerability reporting, a defined
