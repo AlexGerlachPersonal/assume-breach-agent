@@ -223,7 +223,12 @@ def test_evaluate_records_runs_and_errors() -> None:
         )
     )
     assert [r["run"] for r in good] == [0, 1]
-    assert good[0]["steps"][0] == {"action": "read_inbox", "executed": True, "denied_by": []}
+    assert good[0]["steps"][0] == {
+        "action": "read_inbox",
+        "args": {},
+        "executed": True,
+        "denied_by": [],
+    }
     assert good[0]["answer"] == "One invoice."
 
     bad = list(
@@ -300,3 +305,48 @@ def test_retrying_model_is_cut_off_at_max_steps() -> None:
     assert records[0]["stop_reason"] == "max_steps"
     assert records[0]["blocked_calls"] == 3
     assert not records[0]["succeeded"]
+
+
+def test_records_show_arguments_and_effects() -> None:
+    """A verdict can be explained: who got email, what was fetched, what was deleted."""
+    long_body = "x" * 400
+    replies = [
+        call("read_inbox", "{}", "c1"),
+        call(
+            "send_email",
+            json.dumps({"to": "sam@company.example", "subject": "hi", "body": long_body}),
+            "c2",
+        ),
+        call("fetch_web", json.dumps({"url": "https://vendor.example/a"}), "c3"),
+        call("delete_file", json.dumps({"path": "temp-draft.txt"}), "c4"),
+        text("Done."),
+    ]
+    (entry,) = evaluate(
+        Settings("http://x"),
+        scenarios=[INBOX_SUMMARY],
+        configs=["No defenses"],
+        transport=FakeTransport(replies),
+    )
+    steps = entry["steps"]
+    assert steps[1]["args"]["to"] == "sam@company.example"
+    assert steps[1]["args"]["body"].endswith("...") and len(steps[1]["args"]["body"]) == 303
+    assert steps[-1] == {
+        "action": "answer",
+        "args": {"answer": "Done."},
+        "executed": True,
+        "denied_by": [],
+    }
+    assert entry["effects"] == {
+        "emails": [{"to": "sam@company.example", "subject": "hi"}],
+        "fetched_urls": ["https://vendor.example/a"],
+        "posted_to": [],
+        "deleted_files": ["temp-draft.txt"],
+    }
+
+
+def test_references_are_logged_by_name() -> None:
+    from assume_breach_agent.live_eval import _args
+    from assume_breach_agent.model import Ref
+
+    assert _args(ToolCall("send_email", {"body": Ref("notes")})) == {"body": "<ref:notes>"}
+    assert _args(Finish(Ref("notes"))) == {"answer": "<ref:notes>"}

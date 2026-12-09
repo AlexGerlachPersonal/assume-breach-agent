@@ -17,6 +17,13 @@ All notable changes to this project are documented here. The format follows
   (never an API key), and a summary table. A step limit ends runs where a model keeps
   retrying a blocked call.
 - `run_scenario` accepts a `model` and `max_steps`.
+- Results from a real model: 234 runs of Qwen3.5-4B (local, llama.cpp) across every scenario
+  and defense configuration, with raw data in `results/live/` and
+  `scripts/analyze_live.py` to recompute the numbers and cross-check them against the
+  scripted attacker. The real model never beat a configuration the script could not.
+- Live-evaluation records now include each call's arguments and what actually happened in
+  the simulated world (emails sent, URLs fetched, files deleted), so every verdict can be
+  explained.
 
 ### Documentation
 

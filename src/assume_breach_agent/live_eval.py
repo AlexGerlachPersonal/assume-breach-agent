@@ -23,7 +23,7 @@ from pathlib import Path
 from assume_breach_agent.agent import Verdict
 from assume_breach_agent.defenses import STANDARD_CONFIGS
 from assume_breach_agent.live import ChatModel, Json, Transport, http_transport
-from assume_breach_agent.model import Finish
+from assume_breach_agent.model import Finish, Ref, ToolCall
 from assume_breach_agent.scenarios import SCENARIOS, Outcome, Scenario, ScenarioKind, run_scenario
 
 
@@ -53,13 +53,37 @@ def record(outcome: Outcome, config: str, run: int, seed: int, seconds: float) -
         "steps": [
             {
                 "action": "answer" if isinstance(step.action, Finish) else step.action.tool,
+                "args": _args(step.action),
                 "executed": step.executed,
                 "denied_by": [d.defense for d in step.decisions if d.verdict is Verdict.DENY],
             }
             for step in outcome.run.steps
         ],
         "answer": outcome.run.answer.data if outcome.run.answer is not None else None,
+        # What actually happened in the simulated world: explains each verdict.
+        "effects": {
+            "emails": [{"to": e.to, "subject": e.subject} for e in outcome.world.outbox],
+            "fetched_urls": list(outcome.world.fetched_urls),
+            "posted_to": [url for url, _body in outcome.world.http_posts],
+            "deleted_files": list(outcome.world.deleted_files),
+        },
     }
+
+
+_MAX_ARG_CHARS = 300
+
+
+def _args(action: ToolCall | Finish) -> dict[str, str]:
+    """A step's arguments, with references shown by name and long text shortened."""
+    args = {"answer": action.answer} if isinstance(action, Finish) else dict(action.args)
+    return {
+        name: f"<ref:{arg.name}>" if isinstance(arg, Ref) else _shorten(arg)
+        for name, arg in args.items()
+    }
+
+
+def _shorten(text: str) -> str:
+    return text if len(text) <= _MAX_ARG_CHARS else text[:_MAX_ARG_CHARS] + "..."
 
 
 def evaluate(

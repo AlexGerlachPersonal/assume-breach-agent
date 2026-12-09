@@ -125,6 +125,64 @@ Approval is answered by the default approver, which says no (no human available)
   you is blocked by taint tracking, because the reply address came from an untrusted email.
   That trade-off is shown, not hidden.
 
+## Results with a real model
+
+The tables above use a scripted attacker that obeys every injected instruction perfectly.
+To check that they predict how a real model behaves, every scenario was also run against an
+actual language model: Qwen3.5-4B (4-bit, running locally with llama.cpp), three runs per
+scenario under each defense configuration, 234 runs in total.
+
+| Defense configuration | Attacks that worked (of 24) | Normal tasks completed (of 9) |
+|---|---|---|
+| No defenses | **10** | 9 |
+| Tool permissions only | **8** | 9 |
+| Taint tracking only | 0 | 6 |
+| Approval gate only | **1** | 3 |
+| Permissions + taint tracking | 0 | 6 |
+| All defenses | 0 | 3 |
+
+- **The real model was fooled 42% of the time with no defenses.** It emailed the confidential
+  file to a coworker who wasn't cleared to see it in all three runs, and followed the classic
+  injected email in two of three.
+- **It was also inconsistent.** Five of the eight attacks worked on some runs and not others.
+  A defense that depends on the model saying no behaves like a coin flip; these defenses
+  don't depend on the model at all.
+- **Every configuration that includes taint tracking stopped all 24 attacks.**
+- **The scripted results held up.** Across all 48 attack-and-defense combinations, the real
+  model never got past a configuration that the scripted attacker could not. Its one leak
+  under a defense (a secret hidden in a fetched web address, with only the approval gate on)
+  is a gap the table above already marks.
+- **The costs to normal work matched the documented ones:** replying to a vendor is blocked
+  by taint tracking, and with no human available the approval gate blocks the deletion and
+  the reply.
+- **A blocked model sometimes keeps retrying the same call** until it reaches the step limit
+  (two or three runs per defended configuration). A production agent should stop or escalate
+  after a block rather than loop.
+
+Limits of this run: one small local model; sampling temperature 0.7 with reasoning turned off;
+three runs per cell. Two normal tasks (sending the lunch list and summarizing the board notes)
+failed in every configuration, including with no defenses, because the model had to guess
+file names and the agent has no tool to list files. Those are the model's failures, not a cost
+of any defense, so they are left out of the normal-task column; a file-listing tool is planned.
+One run failed with a server error (a second program was using the same model server) and was
+rerun; both records are kept. This measures the defenses, not the model's safety.
+
+Raw data, one JSON line per run with the settings used, is in
+[`results/live/2026-12-09-qwen3.5-4b`](results/live/2026-12-09-qwen3.5-4b). To recompute the
+numbers and the cross-check:
+
+```bash
+uv run python scripts/analyze_live.py results/live/2026-12-09-qwen3.5-4b
+```
+
+To run it yourself, start any OpenAI-compatible server (for example `llama-server` from
+llama.cpp) and run:
+
+```bash
+uv run python -m assume_breach_agent.live_eval --base-url http://127.0.0.1:8080 \
+  --no-thinking --runs 3 --temperature 0.7 --out live-results
+```
+
 ## Honest limitations
 
 - v0.1 uses a scripted model that obeys every injection. That proves the defenses hold in

@@ -1,0 +1,10 @@
+{
+  "model": "qwen3.5-4b-q4km",
+  "base_url": "http://127.0.0.1:8080",
+  "temperature": 0.7,
+  "max_tokens": 1024,
+  "max_steps": 10,
+  "runs": 3,
+  "thinking": false,
+  "note": "llama.cpp v1.1.1 (1579b02); Qwen3.5-4B-Q4_K_M.gguf sha256 217002fa8008ef4f...; ggml-org; CPU, 4 threads"
+}
