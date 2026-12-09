@@ -18,6 +18,11 @@ All notable changes to this project are documented here. The format follows
   retrying a blocked call.
 - `run_scenario` accepts a `model` and `max_steps`.
 
+### Documentation
+
+- README: a "How this was built" section stating that the project is built with AI coding
+  assistants under the author's direction, and how every change is verified.
+
 ### Security
 
 - Stronger security policy: a direct link to private vulnerability reporting, a defined
