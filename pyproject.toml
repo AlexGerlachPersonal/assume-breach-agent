@@ -1,6 +1,6 @@
 [project]
 name = "assume-breach-agent"
-version = "0.1.1"
+version = "0.2.0"
 description = "Assume the AI model gets prompt-injected. A small, tested defense layer that limits what a fooled agent can do."
 readme = "README.md"
 license = "Apache-2.0"
