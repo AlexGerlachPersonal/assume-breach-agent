@@ -53,3 +53,19 @@ against good-faith research that follows this policy.
 ## Supported versions
 
 Only the latest release receives fixes.
+
+## Verifying a release
+
+Each release has its sdist and wheel attached with a Sigstore signature bundle
+(`.sigstore.json`), signed by this repository's release workflow with no long-lived key.
+To check a downloaded file was built by that workflow from this repository:
+
+```bash
+uvx sigstore verify github \
+  --bundle assume_breach_agent-<version>-py3-none-any.whl.sigstore.json \
+  --cert-identity "https://github.com/AlexGerlachPersonal/assume-breach-agent/.github/workflows/release.yml@refs/tags/v<version>" \
+  assume_breach_agent-<version>-py3-none-any.whl
+```
+
+Assets added to an earlier release afterwards were signed by a manual run of the same
+workflow from `main`; their identity ends in `@refs/heads/main` instead.

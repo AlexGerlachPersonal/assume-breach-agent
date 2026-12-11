@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Signed release assets: a release workflow builds the sdist and wheel, signs them with
+  Sigstore (keyless, tied to the workflow's identity), verifies the signatures, and attaches
+  the files and their `.sigstore.json` bundles to the release. SECURITY.md explains how to
+  verify a download.
+
 ### Fixed
 
 - Success checks now test content, not exact formatting. Two checks required word-for-word

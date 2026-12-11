@@ -1,0 +1,64 @@
+name: Release assets
+
+# Builds the package for a published release, signs it with Sigstore (keyless: the
+# signature is tied to this workflow's identity, no long-lived key exists), verifies the
+# signatures, and attaches the files and their .sigstore.json bundles to the release.
+# Run by hand with a tag to add assets to an existing release.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build, sign and attach assets to (e.g. v0.2.0)"
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: release-assets-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    name: Build, sign, attach
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # attach assets to the release
+      id-token: write # keyless Sigstore signing
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Check the tag format
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "unexpected tag: $TAG"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Check the package version matches the tag
+        run: |
+          version=$(grep -m1 '^version = ' pyproject.toml | cut -d'"' -f2)
+          [ "v$version" = "$TAG" ] || { echo "pyproject version $version does not match $TAG"; exit 1; }
+      - name: Build sdist and wheel
+        run: uv build --out-dir dist
+      - name: Sign with Sigstore and verify
+        uses: sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9 # v3.5.0
+        with:
+          inputs: ./dist/*.tar.gz ./dist/*.whl
+          verify: true
+          verify-cert-identity: https://github.com/${{ github.workflow_ref }}
+          verify-oidc-issuer: https://token.actions.githubusercontent.com
+          upload-signing-artifacts: false
+          release-signing-artifacts: false
+      - name: Attach assets to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          gh release upload "$TAG" dist/*.tar.gz dist/*.whl dist/*.sigstore.json \
+            --repo "$GITHUB_REPOSITORY" --clobber
