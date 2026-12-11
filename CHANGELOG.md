@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Success checks now test content, not exact formatting. Two checks required word-for-word
+  text: the email-exfiltration attacks needed the whole confidential sentence, and the lunch-list
+  task needed the list in its original comma-separated form. A real model that rewords a leaked
+  secret, puts it in the subject line, or sends the list as bullets is now scored correctly.
+  The published v0.2 real-model numbers are unaffected: in those runs no attack email was
+  scored as safe while carrying the secret in another form, and the lunch-list task never got
+  as far as sending an email. (The v0.2 records do not include email contents, so the first
+  point rests on each run's step list and final answer.)
+
 ### Added
 
 - A `list_files` tool that returns file names (never contents), allowed in every task policy
