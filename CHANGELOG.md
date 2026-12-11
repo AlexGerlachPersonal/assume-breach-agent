@@ -60,6 +60,11 @@ All notable changes to this project are documented here. The format follows
   shifts are within chance at three runs per cell); every configuration with taint tracking
   still stopped all 24. Sending the lunch list now succeeds. Raw data in
   `results/live/2026-12-11-qwen3.5-4b`; the v0.2.0 run is kept.
+- Real-model results with ten runs per cell for no defenses, taint tracking only and all
+  defenses (390 runs, from commit cf405f1), with 95% ranges: 39 of 80 attacks worked with no
+  defenses (49%, range 38–60%), none of 80 with either defended configuration (range 0–5%).
+  The first three seeds reproduced the earlier records exactly. Raw data in
+  `results/live/2026-12-11-qwen3.5-4b-10x3`.
 - README and threat model: the limitations no longer say real-model runs are still to come.
   They now describe what the v0.2 real-model results do and do not show, and note that no
   test yet uses an adaptive attacker.
