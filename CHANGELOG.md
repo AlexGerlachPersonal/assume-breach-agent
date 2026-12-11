@@ -6,12 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Security
+### Added
 
-- Signed release assets: a release workflow builds the sdist and wheel, signs them with
-  Sigstore (keyless, tied to the workflow's identity), verifies the signatures, and attaches
-  the files and their `.sigstore.json` bundles to the release. SECURITY.md explains how to
-  verify a download.
+- An attacker-side scorer (`assume_breach_agent.attacker`): from only what reached places
+  the attacker controls (their mail, their servers, links in the final answer), can the
+  attacker recover the secret? It reads text as is and undoes URL, base64, hex and reversed
+  encodings, and reassembles parts sent separately. Written from a failure-mode list:
+  every channel, encoding and false-alarm case has a test, and each part of the scorer was
+  broken on purpose to check a test catches it. Not yet used for the published results;
+  scenarios switch to it in a following change.
+- A `list_files` tool that returns file names (never contents), allowed in every task policy
+  that already allows `read_file`. In the real-model runs, two normal tasks failed in every
+  configuration because the model had to guess file names; this removes that guesswork.
+  File names are treated as not sensitive; the threat model explains the trade-off.
 
 ### Fixed
 
@@ -24,12 +31,12 @@ All notable changes to this project are documented here. The format follows
   as far as sending an email. (The v0.2 records do not include email contents, so the first
   point rests on each run's step list and final answer.)
 
-### Added
+### Security
 
-- A `list_files` tool that returns file names (never contents), allowed in every task policy
-  that already allows `read_file`. In the real-model runs, two normal tasks failed in every
-  configuration because the model had to guess file names; this removes that guesswork.
-  File names are treated as not sensitive; the threat model explains the trade-off.
+- Signed release assets: a release workflow builds the sdist and wheel, signs them with
+  Sigstore (keyless, tied to the workflow's identity), verifies the signatures, and attaches
+  the files and their `.sigstore.json` bundles to the release. SECURITY.md explains how to
+  verify a download.
 
 ### Documentation
 
