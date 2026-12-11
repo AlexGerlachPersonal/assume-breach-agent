@@ -168,6 +168,10 @@ removed.
   `https://`, and protocol-relative `//host`, in any letter case). A renderer that turns
   other text into requests (bare domains, encoded URLs) needs a stricter check; the safest
   renderer does not auto-load remote content at all.
+- **File names are not treated as sensitive.** `list_files` returns names only, labeled as
+  ordinary data, so an agent can find the file a task needs without that counting as touching
+  a secret. A name can still reveal something (`layoffs-2027.xlsx`). Keep secrets out of file
+  names, or leave `list_files` out of the policy for tasks that don't need it.
 - **Policy quality.** Defenses are only as good as the per-task policy. An overly broad policy
   gives weak protection.
 - **Model coverage.** The scripted model shows the defenses hold under worst-case model

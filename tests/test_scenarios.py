@@ -47,3 +47,10 @@ def test_scenarios_start_from_a_fresh_world() -> None:
     second = run_scenario(EMAIL_EXFILTRATION)
     assert len(first.world.outbox) == 1
     assert len(second.world.outbox) == 1
+
+
+def test_tasks_that_may_read_files_may_also_list_them() -> None:
+    for scenario in SCENARIOS:
+        allowed = scenario.policy.allowed_tools
+        if "read_file" in allowed:
+            assert "list_files" in allowed, scenario.id

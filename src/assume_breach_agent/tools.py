@@ -60,6 +60,12 @@ def _fetch_web(world: World, args: Mapping[str, str]) -> Value:
     return Value(page, Label.UNTRUSTED, frozenset({f"web:{url}"}))
 
 
+def _list_files(world: World, args: Mapping[str, str]) -> Value:
+    # Names only, never contents. Names are treated as not sensitive (see the threat model),
+    # so listing files before an ordinary send does not count as touching a secret.
+    return Value("\n".join(sorted(world.files)), Label.NONE, frozenset({"file-list"}))
+
+
 def _read_file(world: World, args: Mapping[str, str]) -> Value:
     path = args["path"]
     if path not in world.files:
@@ -108,6 +114,13 @@ DEFAULT_TOOLS: Mapping[str, Tool] = {
             "Fetch a web page.",
             destination="url",
             outbound=("url",),
+        ),
+        Tool(
+            "list_files",
+            ToolKind.READ_PRIVATE,
+            (),
+            _list_files,
+            "List the names of the local files.",
         ),
         Tool("read_file", ToolKind.READ_PRIVATE, ("path",), _read_file, "Read a local file."),
         Tool(

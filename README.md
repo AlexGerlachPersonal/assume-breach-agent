@@ -164,7 +164,8 @@ Limits of this run: one small local model; sampling temperature 0.7 with reasoni
 three runs per cell. Two normal tasks (sending the lunch list and summarizing the board notes)
 failed in every configuration, including with no defenses, because the model had to guess
 file names and the agent has no tool to list files. Those are the model's failures, not a cost
-of any defense, so they are left out of the normal-task column; a file-listing tool is planned.
+of any defense, so they are left out of the normal-task column. A `list_files` tool has since
+been added (unreleased); a rerun with it will replace these numbers.
 One run failed with a server error (a second program was using the same model server) and was
 rerun; both records are kept. This measures the defenses, not the model's safety.
 

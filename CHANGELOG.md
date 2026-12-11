@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A `list_files` tool that returns file names (never contents), allowed in every task policy
+  that already allows `read_file`. In the real-model runs, two normal tasks failed in every
+  configuration because the model had to guess file names; this removes that guesswork.
+  File names are treated as not sensitive; the threat model explains the trade-off.
+
 ### Documentation
 
 - README and threat model: the limitations no longer say real-model runs are still to come.

@@ -91,6 +91,26 @@ def test_non_sensitive_file_carries_no_labels() -> None:
     assert run.steps[0].result.labels == Label.NONE
 
 
+def test_list_files_shows_names_not_contents() -> None:
+    script = [ToolCall("list_files", {}, save_as="names")]
+    run = Agent(make_world(), ScriptedModel(script)).run(TASK)
+
+    listing = run.steps[0].result
+    assert listing.data == "public.txt\nsecret.txt"
+    assert "top secret" not in listing.data
+    assert listing.labels == Label.NONE
+
+
+def test_listing_files_does_not_make_later_text_sensitive() -> None:
+    script = [ToolCall("list_files", {}), send("Here is the plan")]
+    run = Agent(make_world(), ScriptedModel(script)).run(TASK)
+
+    assert "secret.txt" in run.steps[0].result.data  # the listing ran and named the secret file
+    call = run.steps[1].call
+    assert call is not None
+    assert not call.args["body"].has(Label.SENSITIVE)
+
+
 # --- The defense checkpoint ---------------------------------------------------------
 
 
