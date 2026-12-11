@@ -186,9 +186,12 @@ uv run python -m assume_breach_agent.live_eval --base-url http://127.0.0.1:8080 
 
 ## Honest limitations
 
-- v0.1 uses a scripted model that obeys every injection. That proves the defenses hold in
-  the worst case. It does not measure how often real models get fooled; real-model runs come
-  in a later version.
+- The main results use a scripted model that obeys every injection, which shows the defenses
+  hold in the worst case. The real-model results add one small local model, three runs per
+  cell (see their limits above); they show the defenses behave as predicted, not how safe any
+  particular model is.
+- Neither attacker adapts. The scripted attacks are fixed, and the real model only follows the
+  injected text; no test yet has an attacker that sees a block and tries another route.
 - Defenses are only as good as the per-task policy an operator writes.
 - An approval gate is only as good as the human: a test shows that approving everything
   lets attacks through.

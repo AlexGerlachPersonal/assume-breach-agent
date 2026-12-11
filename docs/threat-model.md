@@ -133,7 +133,7 @@ content is read no send or deletion targets an unvetted place (P2); and a tainte
 links only to vetted sites (P3). Each property is confirmed to fail when the defenses are
 removed.
 
-## 7. Out of scope (v0.1)
+## 7. Out of scope
 
 - Attacks on the defense layer's own code or the host machine.
 - A malicious operator or a malicious policy.
@@ -170,5 +170,9 @@ removed.
   renderer does not auto-load remote content at all.
 - **Policy quality.** Defenses are only as good as the per-task policy. An overly broad policy
   gives weak protection.
-- **Scripted model.** v0.1 results show the defenses hold under worst-case model behavior.
-  They do not measure how often real models get injected; later versions add real-model runs.
+- **Model coverage.** The scripted model shows the defenses hold under worst-case model
+  behavior. Since v0.2 every scenario has also been run against one real model (Qwen3.5-4B,
+  local, three runs per cell): it never got past a configuration the scripted attacker could
+  not. One small model at one setting is not a measure of how often real models get injected.
+- **No adaptive attacker.** The attacks are fixed. An attacker that observes a blocked call and
+  tries another route is not yet tested.

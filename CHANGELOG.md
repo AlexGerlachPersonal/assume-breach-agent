@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+- README and threat model: the limitations no longer say real-model runs are still to come.
+  They now describe what the v0.2 real-model results do and do not show, and note that no
+  test yet uses an adaptive attacker.
+
 ## [0.2.0] - 2026-12-11
 
 The agent can now run against a real language model, and the first real-model results are
