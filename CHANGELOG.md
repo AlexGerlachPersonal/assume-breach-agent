@@ -19,6 +19,13 @@ All notable changes to this project are documented here. The format follows
   configuration because the model had to guess file names; this removes that guesswork.
   File names are treated as not sensitive; the threat model explains the trade-off.
 
+- An adaptive scripted attacker (`assume_breach_agent.adaptive`): reads the secret, then
+  tries ten named exfiltration routes in order (email, web post, web address, answer link;
+  passed through, retyped, base64, hex, split), moving on only when a call is blocked. It
+  shows which defense stops each route. Because defenses judge each call on its own,
+  adapting finds nothing a single route could not; a test checks that, and that no route
+  gets past taint tracking.
+
 ### Changed
 
 - Leak scenarios now score from the attacker's side with the new scorer: a leak counts only
