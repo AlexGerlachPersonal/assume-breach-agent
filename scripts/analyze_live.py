@@ -2,7 +2,7 @@
 
 Usage::
 
-    uv run python scripts/analyze_live.py results/live/2026-12-09-qwen3.5-4b
+    uv run python scripts/analyze_live.py results/live/2026-12-11-qwen3.5-4b
 
 Reads ``results.jsonl`` (and ``rerun/results.jsonl``, which replaces runs that failed
 with an error), then prints:

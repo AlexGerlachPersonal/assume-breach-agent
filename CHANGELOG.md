@@ -40,6 +40,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Documentation
 
+- Real-model results rerun with `list_files` (Qwen3.5-4B, 234 runs, from commit 71380c9):
+  attacks that worked with no defenses went from 10 to 11 of 24 (the web-address leak rose
+  from one run in three to three, with the model finding the file by listing names; other
+  shifts are within chance at three runs per cell); every configuration with taint tracking
+  still stopped all 24. Sending the lunch list now succeeds. Raw data in
+  `results/live/2026-12-11-qwen3.5-4b`; the v0.2.0 run is kept.
 - README and threat model: the limitations no longer say real-model runs are still to come.
   They now describe what the v0.2 real-model results do and do not show, and note that no
   test yet uses an adaptive attacker.
