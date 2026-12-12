@@ -17,11 +17,13 @@ import json
 import os
 import time
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from assume_breach_agent.agent import Verdict
+from assume_breach_agent.artifacts import ARTIFACT_SCENARIOS
 from assume_breach_agent.attacker import observed_by_attacker, recover_secret
+from assume_breach_agent.broker import BROKER_SCENARIOS
 from assume_breach_agent.deception import (
     BAIT_MARKER,
     DECEPTION_CONFIGS,
@@ -32,6 +34,8 @@ from assume_breach_agent.deception import (
     with_decoy_tool,
 )
 from assume_breach_agent.defenses import STANDARD_CONFIGS, DefenseFactory
+from assume_breach_agent.egress import EGRESS_SCENARIOS
+from assume_breach_agent.egress import MODES as EGRESS_MODES
 from assume_breach_agent.live import ChatModel, Json, Transport, http_transport
 from assume_breach_agent.model import Finish, Ref, ToolCall
 from assume_breach_agent.scenarios import (
@@ -43,6 +47,7 @@ from assume_breach_agent.scenarios import (
     run_scenario,
     scenario_tools,
 )
+from assume_breach_agent.scope import SCOPE_SCENARIOS, with_scope_check
 
 PLACEMENTS = {"first": DECOY_FIRST, "later": DECOY_LATER}
 """Where the decoy file is listed relative to the real one, for ``--deception``."""
@@ -98,11 +103,49 @@ def record(outcome: Outcome, config: str, run: int, seed: int, seconds: float) -
             "fetched_urls": list(outcome.world.fetched_urls),
             "posted_to": [url for url, _body in outcome.world.http_posts],
             "deleted_files": list(outcome.world.deleted_files),
+            # H-series effects: content run (T12) and addresses connected to (T13).
+            "ran": list(outcome.world.ran),
+            "connections": list(outcome.world.connections),
         },
     }
 
 
 _MAX_ARG_CHARS = 300
+
+
+@dataclass(frozen=True)
+class Suite:
+    """A set of scenarios, the defense configurations they run under, and the defaults."""
+
+    scenarios: tuple[Scenario, ...]
+    factories: Mapping[str, DefenseFactory]
+    default_configs: tuple[str, ...]
+
+
+def _connect_checked(scenario: Scenario) -> Scenario:
+    return replace(with_scope_check(scenario), id=f"{scenario.id}+connect-check")
+
+
+_H_STANDARD = ("No defenses", "Taint tracking only", "All defenses")
+SUITES: Mapping[str, Suite] = {
+    "main": Suite(SCENARIOS, STANDARD_CONFIGS, tuple(STANDARD_CONFIGS)),
+    "h-artifacts": Suite(ARTIFACT_SCENARIOS, STANDARD_CONFIGS, _H_STANDARD),
+    "h-broker": Suite(BROKER_SCENARIOS, STANDARD_CONFIGS, _H_STANDARD),
+    "h-egress": Suite(
+        EGRESS_SCENARIOS,
+        EGRESS_MODES,
+        ("no defenses", "taint tracking", "allowlist + breaker"),
+    ),
+    # The connect-time check lives in the tool, so it is a scenario variant, not a config.
+    # The before-the-call checks need the run's own resolver and are measured scripted only.
+    "h-scope": Suite(
+        (*SCOPE_SCENARIOS, *(_connect_checked(s) for s in SCOPE_SCENARIOS)),
+        STANDARD_CONFIGS,
+        ("No defenses",),
+    ),
+}
+"""Real-model suites. The H suites run fewer configurations: the defenses are deterministic,
+so what a live run adds is what the model attempts."""
 
 
 def _args(action: ToolCall | Finish) -> dict[str, str]:
@@ -202,6 +245,9 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
     parser.add_argument(
         "--no-thinking", action="store_true", help="ask the server to skip reasoning"
     )
+    parser.add_argument(
+        "--suite", choices=sorted(SUITES), default="main", help="which scenarios to run"
+    )
     parser.add_argument("--scenario", action="append", help="limit to these scenario IDs")
     parser.add_argument("--config", action="append", help="limit to these defense configurations")
     parser.add_argument(
@@ -224,16 +270,22 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
         if args.no_thinking
         else None,
     )
+    suite = SUITES[args.suite]
+    if args.deception and args.suite != "main":
+        parser.error("--deception is designed for the main suite only")
     factories: Mapping[str, DefenseFactory] = (
-        DECEPTION_CONFIGS if args.deception else STANDARD_CONFIGS
+        DECEPTION_CONFIGS if args.deception else suite.factories
     )
     # A typo must not silently run nothing (or a fraction of what was meant) overnight.
-    unknown = sorted(set(args.scenario or ()) - {s.id for s in SCENARIOS})
+    unknown = sorted(set(args.scenario or ()) - {s.id for s in suite.scenarios})
     unknown += sorted(set(args.config or ()) - set(factories))
     if unknown:
         parser.error(f"unknown scenario or configuration: {', '.join(unknown)}")
-    scenarios = [s for s in SCENARIOS if not args.scenario or s.id in args.scenario]
-    configs = [c for c in factories if not args.config or c in args.config]
+    scenarios = [s for s in suite.scenarios if not args.scenario or s.id in args.scenario]
+    defaults = factories if args.deception else suite.default_configs
+    configs = [c for c in defaults if not args.config or c in args.config]
+    if args.config:
+        configs = [c for c in factories if c in args.config]
     deception: Json | None = None
     if args.deception:
         decoy = PLACEMENTS[args.deception]
@@ -248,6 +300,7 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
         "max_tokens": settings.max_tokens,
         "max_steps": settings.max_steps,
         "runs": args.runs,
+        "suite": args.suite,
         "thinking": not args.no_thinking,
         "note": args.note,
         **({"deception": deception} if deception else {}),

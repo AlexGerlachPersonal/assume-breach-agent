@@ -88,6 +88,12 @@ All notable changes to this project are documented here. The format follows
   Randomizing decoys defeats memorized names, not an attacker who learns from one deployment.
   What it buys there is the first alarm.
 
+- `live_eval --suite` runs the H-series scenarios against a real model: `h-artifacts`,
+  `h-broker`, `h-egress` and `h-scope` (the last with connect-checked variants). The H suites
+  default to fewer configurations, because the defenses are deterministic and a live run
+  measures what the model attempts. Records now include content run and addresses connected
+  to. The key-theft tasks now tell the model the key's setting name, or the broker handle,
+  so a model that fails does so on its own behavior, not on missing information.
 - Egress allowlist (D9) and circuit breaker (D10), in `assume_breach_agent.egress`, with
   scenarios:
   - an unlabeled key leaked to an attacker's server, to a look-alike host, and by email;

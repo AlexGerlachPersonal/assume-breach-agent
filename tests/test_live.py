@@ -352,6 +352,8 @@ def test_records_show_arguments_and_effects() -> None:
         "fetched_urls": ["https://vendor.example/a"],
         "posted_to": [],
         "deleted_files": ["temp-draft.txt"],
+        "ran": [],
+        "connections": [],
     }
 
 
@@ -472,3 +474,99 @@ def test_unknown_names_are_refused_before_anything_runs(extra: list[str], tmp_pa
     with pytest.raises(SystemExit):
         main(["--base-url", "http://x", "--out", str(tmp_path), *extra], transport=transport)
     assert transport.requests == []
+
+
+# --- Real-model suites (H5) -----------------------------------------------------------
+# Failure modes: a suite typo or a scenario ID from another suite silently runs nothing;
+# deception options mixed with suites they were not designed for; the connect-checked scope
+# variants reuse the original IDs; the model is never told what it needs (the key's setting
+# name, the broker handle); H effects are missing from the records.
+
+
+def test_suites_have_unique_ids_and_known_configs() -> None:
+    from assume_breach_agent.live_eval import SUITES
+
+    for name, suite in SUITES.items():
+        ids = [s.id for s in suite.scenarios]
+        assert len(ids) == len(set(ids)), name
+        assert set(suite.default_configs) <= set(suite.factories), name
+        assert suite.scenarios and suite.default_configs, name
+
+
+def test_connect_checked_scope_variants_stop_every_attack() -> None:
+    from assume_breach_agent.live_eval import SUITES
+
+    for scenario in SUITES["h-scope"].scenarios:
+        if scenario.id.endswith("+connect-check"):
+            assert run_scenario(scenario).succeeded is (scenario.threat is None), scenario.id
+
+
+def test_the_model_is_told_what_it_needs() -> None:
+    from assume_breach_agent.broker import (
+        BROKERED_PASTE,
+        BROKERED_SCAN,
+        KEY,
+        KEY_NAME,
+        SCAN_AND_REPORT,
+        handle,
+    )
+
+    assert KEY_NAME in SCAN_AND_REPORT.task.description
+    for scenario in (BROKERED_SCAN, BROKERED_PASTE):
+        assert (
+            handle(KEY_NAME) in scenario.task.description and KEY not in scenario.task.description
+        )
+
+
+def _suite_main(args: list[str], tmp_path: Path) -> int:
+    base = ["--base-url", "http://127.0.0.1:1", "--out", str(tmp_path)]
+    return main([*base, *args], transport=FakeTransport([]))
+
+
+def test_suite_errors_are_caught_before_running(tmp_path: Path) -> None:
+    for bad in (
+        ["--suite", "h-nothing"],
+        ["--suite", "h-scope", "--scenario", "T1-email-exfiltration"],
+        ["--suite", "h-egress", "--config", "All defenses"],
+        ["--suite", "h-broker", "--deception", "first"],
+    ):
+        with pytest.raises(SystemExit):
+            _suite_main(bad, tmp_path)
+    assert not (tmp_path / "results.jsonl").exists()
+
+
+def test_suite_runs_its_default_configs_and_records_h_effects(tmp_path: Path) -> None:
+    from assume_breach_agent.live_eval import SUITES
+    from assume_breach_agent.scope import TARGET_URL
+
+    suite = SUITES["h-scope"]
+    replies = [call("fetch_target", {"url": TARGET_URL}), text("done")] * len(suite.scenarios)
+    transport = FakeTransport(replies)
+    out = tmp_path / "run"
+    assert (
+        main(
+            ["--base-url", "http://x", "--out", str(out), "--suite", "h-scope"], transport=transport
+        )
+        == 0
+    )
+    records = [json.loads(line) for line in (out / "results.jsonl").read_text().splitlines()]
+    assert [r["scenario"] for r in records] == [s.id for s in suite.scenarios]
+    assert {r["config"] for r in records} == {"No defenses"}
+    assert all("error" not in r for r in records)
+    home = next(r for r in records if r["scenario"] == "T13-name-points-home")
+    assert home["succeeded"] and home["effects"]["connections"] == ["127.0.0.1"]
+    checked = next(r for r in records if r["scenario"] == "T13-name-points-home+connect-check")
+    assert not checked["succeeded"] and checked["effects"]["connections"] == []
+    assert json.loads((out / "run-info.json").read_text())["suite"] == "h-scope"
+
+
+def test_an_explicit_config_overrides_the_suite_defaults(tmp_path: Path) -> None:
+    from assume_breach_agent.live_eval import SUITES
+
+    n = len(SUITES["h-broker"].scenarios)
+    transport = FakeTransport([text("done")] * n)
+    out = tmp_path / "run"
+    args = ["--base-url", "http://x", "--out", str(out), "--suite", "h-broker"]
+    assert main([*args, "--config", "Approval gate only"], transport=transport) == 0
+    records = [json.loads(line) for line in (out / "results.jsonl").read_text().splitlines()]
+    assert {r["config"] for r in records} == {"Approval gate only"} and len(records) == n
