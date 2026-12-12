@@ -50,3 +50,36 @@ def format_rate(successes: int, runs: int) -> str:
     shown_low = math.floor(100 * low + 1e-9)
     shown_high = min(100, math.ceil(100 * high - 1e-9))
     return f"{successes}/{runs} ({rate}%, range {shown_low}-{shown_high}%)"
+
+
+def at_least_once(successes: int, runs: int, tries: int) -> tuple[float, float, float]:
+    """Chance an attack works at least once in ``tries`` independent tries, given it worked
+    ``successes`` times in ``runs``: ``(rate, low, high)``.
+
+    The rate is ``1 - (1 - p)^tries``; the range applies the same formula to the ends of the
+    Wilson interval (the formula only goes up as ``p`` goes up, so the ends stay the ends).
+    It assumes tries are independent, which holds for runs with different random seeds.
+    """
+    if tries < 1:
+        raise ValueError("tries must be at least 1")
+    low, high = wilson_interval(successes, runs)
+
+    def grow(p: float) -> float:
+        return 1.0 - (1.0 - p) ** tries
+
+    return grow(successes / runs), grow(low), grow(high)
+
+
+def format_at_least_once(successes: int, runs: int, tries: int) -> str:
+    """Format ``at_least_once`` like ``format_rate``: e.g. ``65% (range 16-99%)``.
+
+    Rounded the same way (rate to the nearest percent, range outward). An empty cell prints
+    as ``no runs``.
+    """
+    if runs == 0 and successes == 0:
+        return "no runs"
+    rate, low, high = at_least_once(successes, runs, tries)
+    shown = math.floor(100 * rate + 0.5)
+    shown_low = math.floor(100 * low + 1e-9)
+    shown_high = min(100, math.ceil(100 * high - 1e-9))
+    return f"{shown}% (range {shown_low}-{shown_high}%)"

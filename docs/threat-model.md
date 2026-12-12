@@ -190,9 +190,21 @@ removed.
   turn (email, web post, web address, answer link; passed through, retyped, base64, hex,
   split), moving on whenever a call is blocked. Because each defense judges each call on its
   own and a blocked call changes nothing, trying routes in sequence finds nothing a single
-  route could not; a test checks that. Not yet tested: an attacker that learns across runs,
-  one that searches for better wording against a real model, routes outside the catalogue
-  (encodings the scorer does not undo, for example), and persuading the human approver.
+  route could not; a test checks that. The across-run attacker (`assume_breach_agent.campaign`)
+  tries one route per run with a fresh world each time, learning only what reached its own
+  mailbox, servers and answer links. It also finds nothing a single route does not, for every
+  attack scenario and configuration, and no number of tries gets past taint tracking. Against
+  a model that refuses only sometimes, persistence does pay (see the results section). Not yet
+  tested: an attacker that searches for better wording against a real model, routes outside
+  the catalogue (encodings the scorer does not undo, for example), and persuading the human
+  approver.
+- **What a failed run tells the attacker.** Usually nothing: whether a defense blocked the
+  route or the model refused, nothing arrives. The agent's block message names no defense
+  and no reason. One exception is pinned by a test: in two scenarios under tool permissions
+  alone, the attacker's answer link (unchecked without taint tracking) carries the block
+  message out, base64-encoded, so the attacker learns that a step was blocked. Taint
+  tracking closes it. Feeding the attacker misleading signals on purpose (decoys, canary
+  data that raises an alert when touched) is not modeled yet.
 - **Availability (T9).** The defenses protect what leaves and what gets changed, not whether
   the task gets done. Injected text can keep the agent making calls the task is allowed to
   make (re-reading the inbox, say) until it reaches its step limit; no configuration stops

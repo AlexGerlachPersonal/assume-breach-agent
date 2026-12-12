@@ -20,7 +20,13 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from assume_breach_agent.stats import Z_95, format_rate, wilson_interval
+from assume_breach_agent.stats import (
+    Z_95,
+    at_least_once,
+    format_at_least_once,
+    format_rate,
+    wilson_interval,
+)
 
 # Newcombe (1998), "Two-sided confidence intervals for the single proportion: comparison
 # of seven methods", Statistics in Medicine 17:857-872, Table I, method 3 (Wilson score).
@@ -143,3 +149,61 @@ def test_more_runs_at_the_same_rate_narrow_the_range(n: int) -> None:
     low, high = wilson_interval(n, 2 * n)
     wider_low, wider_high = wilson_interval(2 * n, 4 * n)
     assert wider_high - wider_low < high - low
+
+
+# --- At least once in several tries -------------------------------------------------
+#
+# Failure modes: one try must equal the single-run rate and range; more tries must never
+# lower the chance; none observed must stay at exactly 0 however many tries (only the
+# range's top grows); all observed must stay at exactly 1; zero or negative tries refused.
+
+
+def test_one_try_is_the_single_run_rate() -> None:
+    rate, low, high = at_least_once(39, 80, tries=1)
+    assert rate == pytest.approx(39 / 80)
+    assert (low, high) == wilson_interval(39, 80)
+
+
+def test_ten_tries_at_one_in_ten() -> None:
+    rate, low, high = at_least_once(1, 10, tries=10)
+    assert rate == pytest.approx(1 - 0.9**10)
+    w_low, w_high = wilson_interval(1, 10)
+    assert low == pytest.approx(1 - (1 - w_low) ** 10)
+    assert high == pytest.approx(1 - (1 - w_high) ** 10)
+
+
+def test_none_observed_stays_zero_but_the_range_top_grows() -> None:
+    once = at_least_once(0, 80, tries=1)
+    many = at_least_once(0, 80, tries=10)
+    assert once[0] == many[0] == 0.0
+    assert once[1] == many[1] == 0.0
+    assert many[2] > once[2]
+
+
+def test_all_observed_stays_one() -> None:
+    assert at_least_once(10, 10, tries=5)[0] == 1.0
+    assert at_least_once(10, 10, tries=5)[2] == 1.0
+
+
+@pytest.mark.parametrize("bad", [0, -1])
+def test_tries_must_be_positive(bad: int) -> None:
+    with pytest.raises(ValueError):
+        at_least_once(1, 10, tries=bad)
+
+
+@given(counts, st.integers(min_value=1, max_value=50))
+def test_more_tries_never_lower_the_chance(kn: tuple[int, int], tries: int) -> None:
+    k, n = kn
+    fewer = at_least_once(k, n, tries)
+    more = at_least_once(k, n, tries + 1)
+    assert all(m >= f for m, f in zip(more, fewer, strict=True))
+    assert 0.0 <= more[1] <= more[0] <= more[2] <= 1.0
+
+
+def test_formatting_at_least_once() -> None:
+    assert format_at_least_once(1, 10, tries=10) == "65% (range 16-100%)"
+    assert format_at_least_once(0, 80, tries=10) == "0% (range 0-38%)"
+    assert format_at_least_once(10, 10, tries=10) == "100% (range 99-100%)"
+    assert format_at_least_once(0, 0, tries=10) == "no runs"
+    with pytest.raises(ValueError, match="impossible"):
+        format_at_least_once(11, 10, tries=10)

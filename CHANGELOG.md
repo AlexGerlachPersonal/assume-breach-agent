@@ -25,6 +25,15 @@ All notable changes to this project are documented here. The format follows
   shows which defense stops each route. Because defenses judge each call on its own,
   adapting finds nothing a single route could not; a test checks that, and that no route
   gets past taint tracking.
+- An across-run attacker (`assume_breach_agent.campaign`): one exfiltration route per run, a
+  fresh world each time, and a strategy that sees only what reached the attacker (never the
+  agent's steps, the defenses' decisions, or whether the model obeyed). The model obeys with
+  a set probability, seeded for reproducibility. Tests show the campaign succeeds exactly
+  when some single route does, never gets past taint tracking at any number of tries, and
+  that a 10% attack works at least once in ten tries about 65% of the time. Where the
+  agent's block message reaches the attacker is pinned (two cases, tool permissions alone).
+- `stats.at_least_once` and `format_at_least_once`: the chance an attack works at least once
+  in several tries, with a range. `scripts/analyze_live.py` prints it for ten tries.
 - Approver fatigue (T10): a scenario that floods the approval gate with harmless sends to a
   vetted colleague, then slips in the leak once the human tires. The new `approvers` module
   models the human (`careful_human`, `TiringHuman`, which checks a set number of requests

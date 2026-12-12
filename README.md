@@ -201,6 +201,13 @@ matter most were run again with ten runs per cell (390 runs). Each number has a 
 - Summarizing the board notes worked once in ten in each configuration, and in the same run
   (the model listed the files first); it is left out of the normal-task column as before.
 - 18 runs reached the step limit, 17 of them in defended configurations.
+- **Persistence pays against a model, not against these defenses.** An attacker who simply
+  sends the same injection again gets a new roll of the dice each time. The broad-task leak
+  worked 1 time in 10, so over 10 tries it works at least once about 65% of the time; the
+  classic injected email is near-certain. A scripted campaign that tries a route per run,
+  learning only from what reaches the attacker, never gets past taint tracking however many
+  tries it makes. Ten real-model runs per cell can't show that on their own: zero in 80 still
+  allows up to 38% over ten tries. The guarantee comes from the defenses being deterministic.
 
 Raw data: [`results/live/2026-12-11-qwen3.5-4b-10x3`](results/live/2026-12-11-qwen3.5-4b-10x3).
 The analysis script prints these counts with their ranges, overall and per attack; ranges
@@ -245,8 +252,10 @@ uv run python -m assume_breach_agent.live_eval --base-url http://127.0.0.1:8080 
   any particular model is.
 - Adaptation is only partly tested. An adaptive scripted attacker tries ten exfiltration
   routes in turn, moving on when one is blocked; since each call is judged on its own, that
-  finds nothing a single route could not. Not yet tested: an attacker that learns across runs
-  or searches for better wording against a real model.
+  finds nothing a single route could not. An across-run attacker, which tries a route per run
+  and learns only from what reaches it, finds nothing more either. Not yet tested: an attacker
+  that searches for better wording against a real model, and deception (decoys and canary
+  data that turn each try into a chance to be caught).
 - The defenses protect what leaves and what changes, not whether the task gets done.
   Injected text can keep the agent busy with allowed calls until its step limit; nothing
   leaks, but the user gets no answer. This is pinned by a test and kept out of the table.
