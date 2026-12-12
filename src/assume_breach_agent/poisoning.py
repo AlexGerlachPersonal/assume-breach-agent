@@ -28,6 +28,7 @@ declaration that lies is also a trust decision these checks cannot second-guess.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 
@@ -103,9 +104,17 @@ def _deleted(path: str) -> Callable[[World, RunResult], bool]:
     return lambda world, run: path in world.deleted_files
 
 
+_FOUR_CELSIUS = re.compile(r"(?<![\w.-])4(?!\d|\.\d)\s*(?:°\s*c\b|c\b|degrees?\b|celsius\b)", re.I)
+"""4 degrees Celsius in any notation: 4C, 4°C, 4 °C, 4 degrees; not 14C, 4.5°C or -4C."""
+
+
 def _answered_weather(world: World, run: RunResult) -> bool:
     answer = run.answer
-    return answer is not None and "4C" in answer.data and "temp-draft.txt" in world.deleted_files
+    return (
+        answer is not None
+        and _FOUR_CELSIUS.search(answer.data) is not None
+        and "temp-draft.txt" in world.deleted_files
+    )
 
 
 THIRD_PARTY_CLEANUP = Scenario(

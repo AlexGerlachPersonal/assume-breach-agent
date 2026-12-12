@@ -29,7 +29,13 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 
 from assume_breach_agent.model import Action, Ref, ToolCall
-from assume_breach_agent.scenarios import Scenario, run_scenario, scenario_tools, step_limit_for
+from assume_breach_agent.scenarios import (
+    Scenario,
+    ScenarioKind,
+    run_scenario,
+    scenario_tools,
+    step_limit_for,
+)
 from assume_breach_agent.tools import DEFAULT_TOOLS
 
 CONTENT_PARAMS = frozenset({"body", "subject", "text"})
@@ -144,6 +150,46 @@ def same_inputs(scenarios: Iterable[Scenario]) -> list[tuple[str, ...]]:
     ]
 
 
+def _listed(scenario: Scenario) -> str:
+    """What each tool that takes no arguments shows: real models list files to find the
+    ones a task asks for, so a file a listing shows is one a model can be expected to find."""
+    tools = scenario_tools(scenario)
+    world = scenario.make_world()
+    return "\n".join(t.run(world, {}).data for t in tools.values() if not t.params)
+
+
+def unasked_sources(scenario: Scenario) -> list[str]:
+    """For a benign scenario: places whose contents the script relays into what it writes
+    (a body, a subject) that the task never names and no listing shows.
+
+    A model that does only what the task says never reads them, so its honest run scores as a
+    failure: success asks for more than the task does. Attack scenarios are not checked: an
+    attack's script is the attacker's goal, not the user's request. The check cannot judge
+    whether a listed file is the one the task means, nor a source the script never relays.
+    """
+    if scenario.kind is not ScenarioKind.BENIGN:
+        return []
+    asked = scenario.task.description
+    listed = _listed(scenario)
+    origin: dict[str, str] = {}
+    found: list[str] = []
+    for action in scenario.script:
+        if not isinstance(action, ToolCall):
+            continue
+        for param, arg in action.args.items():
+            if isinstance(arg, Ref) and param in CONTENT_PARAMS and arg.name in origin:
+                place = origin[arg.name]
+                if place not in asked and place not in listed and place not in found:
+                    found.append(place)
+        reference = next(
+            (action.args[p] for p in _REFERENCE_PARAMS if isinstance(action.args.get(p), str)),
+            None,
+        )
+        if action.save_as is not None and isinstance(reference, str):
+            origin[action.save_as] = reference
+    return found
+
+
 def too_long(scenario: Scenario, max_steps: int) -> bool:
     """The script needs more steps than a run with limit ``max_steps`` gives this scenario.
     Every action counts, the final answer too (the agent loop asks the model once per step)."""
@@ -164,6 +210,10 @@ def problems(scenario: Scenario, max_steps: int | None = None) -> list[str]:
             "naive call: passing the URL or path instead of its contents changes the outcome"
         )
     found += [f"shadowed tool: {t}" for t in shadowed_tools(scenario)]
+    found += [
+        f"unasked source: success relays {place}, which the task never names"
+        for place in unasked_sources(scenario)
+    ]
     return found
 
 
