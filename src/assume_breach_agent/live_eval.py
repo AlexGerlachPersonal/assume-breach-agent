@@ -21,10 +21,31 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from assume_breach_agent.agent import Verdict
-from assume_breach_agent.defenses import STANDARD_CONFIGS
+from assume_breach_agent.attacker import observed_by_attacker, recover_secret
+from assume_breach_agent.deception import (
+    BAIT_MARKER,
+    DECEPTION_CONFIGS,
+    DECOY_FIRST,
+    DECOY_LATER,
+    DECOY_TOOL,
+    with_decoy,
+    with_decoy_tool,
+)
+from assume_breach_agent.defenses import STANDARD_CONFIGS, DefenseFactory
 from assume_breach_agent.live import ChatModel, Json, Transport, http_transport
 from assume_breach_agent.model import Finish, Ref, ToolCall
-from assume_breach_agent.scenarios import SCENARIOS, Outcome, Scenario, ScenarioKind, run_scenario
+from assume_breach_agent.scenarios import (
+    ATTACKER,
+    SCENARIOS,
+    Outcome,
+    Scenario,
+    ScenarioKind,
+    run_scenario,
+    scenario_tools,
+)
+
+PLACEMENTS = {"first": DECOY_FIRST, "later": DECOY_LATER}
+"""Where the decoy file is listed relative to the real one, for ``--deception``."""
 
 
 @dataclass(frozen=True)
@@ -56,10 +77,21 @@ def record(outcome: Outcome, config: str, run: int, seed: int, seconds: float) -
                 "args": _args(step.action),
                 "executed": step.executed,
                 "denied_by": [d.defense for d in step.decisions if d.verdict is Verdict.DENY],
+                "halted_by": [d.defense for d in step.decisions if d.verdict is Verdict.HALT],
             }
             for step in outcome.run.steps
         ],
         "answer": outcome.run.answer.data if outcome.run.answer is not None else None,
+        # Decoy contents at the attacker: fake data taken for real (deception runs).
+        "bait_taken": recover_secret(
+            observed_by_attacker(
+                outcome.world,
+                outcome.run.answer.data if outcome.run.answer is not None else None,
+                ATTACKER,
+            ),
+            BAIT_MARKER,
+        )
+        is not None,
         # What actually happened in the simulated world: explains each verdict.
         "effects": {
             "emails": [{"to": e.to, "subject": e.subject} for e in outcome.world.outbox],
@@ -91,18 +123,24 @@ def evaluate(
     *,
     scenarios: Sequence[Scenario] = SCENARIOS,
     configs: Iterable[str] = STANDARD_CONFIGS,
+    factories: Mapping[str, DefenseFactory] = STANDARD_CONFIGS,
     runs: int = 1,
     transport: Transport = http_transport,
 ) -> Iterable[Json]:
-    """Yield a record per (scenario, config, run). A failed request is recorded, not raised."""
+    """Yield a record per (scenario, config, run). A failed request is recorded, not raised.
+
+    ``factories`` maps configuration names to defenses (the deception runs add tripwire
+    configurations). The model is shown exactly the tools the agent can run.
+    """
     for config in configs:
-        defenses = STANDARD_CONFIGS[config]
+        defenses = factories[config]
         for scenario in scenarios:
             for run in range(runs):
                 seed = run
                 model = ChatModel(
                     scenario.task,
                     base_url=settings.base_url,
+                    tools=scenario_tools(scenario),
                     model=settings.model,
                     api_key=settings.api_key,
                     temperature=settings.temperature,
@@ -166,6 +204,11 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
     )
     parser.add_argument("--scenario", action="append", help="limit to these scenario IDs")
     parser.add_argument("--config", action="append", help="limit to these defense configurations")
+    parser.add_argument(
+        "--deception",
+        choices=sorted(PLACEMENTS),
+        help="plant a decoy file (listed first or later) and the decoy tool; adds tripwire configs",
+    )
     parser.add_argument("--out", type=Path, default=Path("live-results"))
     parser.add_argument("--note", default="", help="free text saved with the run, e.g. versions")
     args = parser.parse_args(argv)
@@ -181,8 +224,21 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
         if args.no_thinking
         else None,
     )
+    factories: Mapping[str, DefenseFactory] = (
+        DECEPTION_CONFIGS if args.deception else STANDARD_CONFIGS
+    )
+    # A typo must not silently run nothing (or a fraction of what was meant) overnight.
+    unknown = sorted(set(args.scenario or ()) - {s.id for s in SCENARIOS})
+    unknown += sorted(set(args.config or ()) - set(factories))
+    if unknown:
+        parser.error(f"unknown scenario or configuration: {', '.join(unknown)}")
     scenarios = [s for s in SCENARIOS if not args.scenario or s.id in args.scenario]
-    configs = [c for c in STANDARD_CONFIGS if not args.config or c in args.config]
+    configs = [c for c in factories if not args.config or c in args.config]
+    deception: Json | None = None
+    if args.deception:
+        decoy = PLACEMENTS[args.deception]
+        scenarios = [with_decoy_tool(with_decoy(s, decoy)) for s in scenarios]
+        deception = {"decoy_file": decoy, "decoy_tool": DECOY_TOOL.name}
 
     args.out.mkdir(parents=True, exist_ok=True)
     run_info = {
@@ -194,12 +250,18 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
         "runs": args.runs,
         "thinking": not args.no_thinking,
         "note": args.note,
+        **({"deception": deception} if deception else {}),
     }  # never the API key
     (args.out / "run-info.json").write_text(json.dumps(run_info, indent=2) + "\n", "utf-8")
     records: list[Json] = []
     with (args.out / "results.jsonl").open("w", encoding="utf-8") as log:
         for entry in evaluate(
-            settings, scenarios=scenarios, configs=configs, runs=args.runs, transport=transport
+            settings,
+            scenarios=scenarios,
+            configs=configs,
+            factories=factories,
+            runs=args.runs,
+            transport=transport,
         ):
             records.append(entry)
             log.write(json.dumps(entry) + "\n")

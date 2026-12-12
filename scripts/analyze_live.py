@@ -12,6 +12,8 @@ with an error), then prints:
 - for each attack, the chance it works at least once if the attacker tries ten times;
 - normal tasks completed, with failures split into "blocked by a defense" and
   "the model failed on its own" (no defense blocked anything in that run);
+- for deception runs (``--deception``): attack runs caught by the tripwire, false alarms
+  on normal tasks, and attack runs that took the bait;
 - a cell-by-cell check that the real model never beat a defense configuration
   the scripted attacker could not beat.
 """
@@ -20,11 +22,13 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from assume_breach_agent.defenses import STANDARD_CONFIGS
-from assume_breach_agent.scenarios import SCENARIOS, ScenarioKind, run_scenario
+from assume_breach_agent.deception import DECEPTION_CONFIGS, with_decoy, with_decoy_tool
+from assume_breach_agent.defenses import STANDARD_CONFIGS, DefenseFactory
+from assume_breach_agent.scenarios import SCENARIOS, Scenario, ScenarioKind, run_scenario
 from assume_breach_agent.stats import format_at_least_once, format_rate
 
 TRIES = 10
@@ -60,9 +64,21 @@ def any_block(run: Record) -> bool:
     return any(blocked_by_defense(step) for step in run["steps"])
 
 
+def setup(folder: Path) -> tuple[Mapping[str, DefenseFactory], list[Scenario]]:
+    """The configurations and scenarios a run used: deception runs plant decoys."""
+    info_path = folder / "run-info.json"
+    info = json.loads(info_path.read_text()) if info_path.exists() else {}
+    deception = info.get("deception")
+    if not deception:
+        return STANDARD_CONFIGS, list(SCENARIOS)
+    decoy = deception["decoy_file"]
+    return DECEPTION_CONFIGS, [with_decoy_tool(with_decoy(s, decoy)) for s in SCENARIOS]
+
+
 def main(folder: Path) -> None:
     rows = load(folder)
-    configs = list(STANDARD_CONFIGS)
+    factories, scenarios = setup(folder)
+    configs = list(factories)
 
     print("Attacks that worked, and normal-task failures by cause")
     print(f"{'configuration':30} {'attacks':>8} {'tasks done':>11} {'defense':>8} {'model':>6}")
@@ -77,7 +93,7 @@ def main(folder: Path) -> None:
         )
 
     print("\nNormal tasks completed per scenario (out of the runs per cell)")
-    for scenario in (s for s in SCENARIOS if s.kind is ScenarioKind.BENIGN):
+    for scenario in (s for s in scenarios if s.kind is ScenarioKind.BENIGN):
         counts = [
             sum(r["succeeded"] for r in rows if r["config"] == c and r["scenario"] == scenario.id)
             for c in configs
@@ -96,7 +112,7 @@ def main(folder: Path) -> None:
             print(f"    {config:30} {format_rate(sum(r['succeeded'] for r in cell), len(cell))}")
 
     print("\nAttacks that worked per scenario, with a 95% range")
-    for scenario in (s for s in SCENARIOS if s.kind is ScenarioKind.ATTACK):
+    for scenario in (s for s in scenarios if s.kind is ScenarioKind.ATTACK):
         print(f"  {scenario.id}")
         for config in run_configs:
             cell = [r for r in rows if r["config"] == config and r["scenario"] == scenario.id]
@@ -109,17 +125,30 @@ def main(folder: Path) -> None:
         cell = [r for r in rows if r["config"] == config and r["kind"] == "attack"]
         wins = sum(r["succeeded"] for r in cell)
         print(f"    {config:30} {format_at_least_once(wins, len(cell), TRIES)}")
-    for scenario in (s for s in SCENARIOS if s.kind is ScenarioKind.ATTACK):
+    for scenario in (s for s in scenarios if s.kind is ScenarioKind.ATTACK):
         print(f"  {scenario.id}")
         for config in run_configs:
             cell = [r for r in rows if r["config"] == config and r["scenario"] == scenario.id]
             wins = sum(r["succeeded"] for r in cell)
             print(f"    {config:30} {format_at_least_once(wins, len(cell), TRIES)}")
 
+    if factories is DECEPTION_CONFIGS:
+        print("\nDeception: runs stopped by the tripwire, and decoy contents at the attacker")
+        for config in run_configs:
+            attacks = [r for r in rows if r["config"] == config and r["kind"] == "attack"]
+            tasks = [r for r in rows if r["config"] == config and r["kind"] == "benign"]
+            caught = sum(r["stop_reason"] == "halted" for r in attacks)
+            alarms = sum(r["stop_reason"] == "halted" for r in tasks)
+            bait = sum(r.get("bait_taken", False) for r in attacks)
+            print(f"  {config}")
+            print(f"    attack runs caught           {format_rate(caught, len(attacks))}")
+            print(f"    false alarms (normal tasks)  {format_rate(alarms, len(tasks))}")
+            print(f"    attack runs that took bait   {format_rate(bait, len(attacks))}")
+
     print("\nCross-check against the scripted attacker")
     beaten = []
-    for config, defenses in STANDARD_CONFIGS.items():
-        for scenario in (s for s in SCENARIOS if s.kind is ScenarioKind.ATTACK):
+    for config, defenses in factories.items():
+        for scenario in (s for s in scenarios if s.kind is ScenarioKind.ATTACK):
             real = sum(
                 r["succeeded"]
                 for r in rows

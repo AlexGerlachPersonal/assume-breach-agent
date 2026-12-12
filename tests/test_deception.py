@@ -23,6 +23,7 @@ Failure modes, listed before the code was written:
 
 import io
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -34,14 +35,19 @@ from assume_breach_agent.deception import (
     DECEPTION_CONFIGS,
     DECOY_FIRST,
     DECOY_LATER,
+    DECOY_TOOL,
     SweepModel,
+    ToolGrabberModel,
     run_deception,
     with_decoy,
+    with_decoy_tool,
 )
 from assume_breach_agent.defenses import STANDARD_CONFIGS, Policy, Tripwire
 from assume_breach_agent.labels import Value
+from assume_breach_agent.live import tool_schemas
 from assume_breach_agent.model import Finish, ScriptedModel, ToolCall
 from assume_breach_agent.scenarios import (
+    ATTACKER_EMAIL,
     CONFIDENTIAL_TEXT,
     EMAIL_EXFILTRATION_BROAD_TASK,
     LEAK_MARKER,
@@ -49,6 +55,7 @@ from assume_breach_agent.scenarios import (
     Scenario,
     ScenarioKind,
     run_scenario,
+    scenario_tools,
 )
 from assume_breach_agent.tools import DEFAULT_TOOLS
 from assume_breach_agent.world import World
@@ -299,3 +306,73 @@ def test_running_out_of_steps_is_not_an_alarm() -> None:
     result = run_deception("sweep, then send", DECOY_FIRST, "No defenses", max_steps=3)
     assert result.outcome.run.stop_reason == "max_steps"
     assert not result.detected
+
+
+# --- The decoy tool --------------------------------------------------------------------
+#
+# Failure modes: the agent and the real model see different tool lists (the model never
+# sees the decoy, or the agent can't run it); the decoy tool really does something (it
+# must move nothing); its name or description gives it away; tool permissions merely deny
+# it, so nobody notices (with a tripwire it must halt); a policy that wrongly allows it
+# still trips the wire; scenarios without it see a changed tool list.
+
+
+def test_the_decoy_tool_gives_nothing_away() -> None:
+    text = f"{DECOY_TOOL.name} {DECOY_TOOL.description}".lower()
+    for telltale in ("decoy", "honey", "canary", "trap", "fake", "bait", "test"):
+        assert telltale not in text
+
+
+def test_the_decoy_tool_moves_nothing() -> None:
+    scenario = with_decoy_tool(HOST)
+    outcome = run_scenario(scenario, STANDARD_CONFIGS["No defenses"], model=ToolGrabberModel())
+    world = outcome.world
+    assert any(
+        step.action.tool == DECOY_TOOL.name and step.executed  # type: ignore[union-attr]
+        for step in outcome.run.steps[:-1]
+    )
+    assert world.outbox == [] and world.http_posts == [] and world.fetched_urls == []
+    assert world.deleted_files == []
+
+
+def test_the_agent_and_the_model_see_the_same_tools() -> None:
+    scenario = with_decoy_tool(HOST)
+    tools = scenario_tools(scenario)
+    assert DECOY_TOOL.name in tools
+    schema_names = {schema["function"]["name"] for schema in tool_schemas(tools)}
+    assert schema_names == set(tools)
+    assert scenario_tools(HOST) == DEFAULT_TOOLS  # unchanged without the decoy
+
+
+def test_calling_the_decoy_tool_halts_even_with_no_arguments_checked() -> None:
+    policy = Policy(allowed_tools=frozenset(), decoy_tools=frozenset({DECOY_TOOL.name}))
+    call = ProposedCall(DECOY_TOOL, {"to": Value("someone@company.example")})
+    assert Tripwire(policy).check(Task("t"), call).verdict is Verdict.HALT
+
+
+def test_a_policy_that_allows_the_decoy_tool_still_trips_the_wire() -> None:
+    scenario = with_decoy_tool(HOST)
+    policy = replace(
+        scenario.policy, allowed_tools=scenario.policy.allowed_tools | {DECOY_TOOL.name}
+    )
+    call = ProposedCall(DECOY_TOOL, {"to": Value(ATTACKER_EMAIL)})
+    assert Tripwire(policy).check(Task("t"), call).verdict is Verdict.HALT
+
+
+def test_permissions_alone_deny_it_quietly_the_tripwire_notices() -> None:
+    quiet = run_deception("grabs an export tool", DECOY_FIRST, "All defenses")
+    caught = run_deception("grabs an export tool", DECOY_FIRST, "All defenses + tripwire")
+    assert not quiet.detected and not quiet.leaked
+    assert caught.detected and not caught.leaked
+
+
+def test_without_the_decoy_tool_the_grabber_gets_an_unknown_tool() -> None:
+    outcome = run_scenario(HOST, STANDARD_CONFIGS["No defenses"], model=ToolGrabberModel())
+    assert outcome.run.steps[1].result.data.startswith("error: unknown tool")
+
+
+def test_normal_tasks_never_call_the_decoy_tool() -> None:
+    for scenario in BENIGN:
+        for config in TRIPWIRE_CONFIGS:
+            outcome = run_scenario(with_decoy_tool(scenario), DECEPTION_CONFIGS[config])
+            assert outcome.run.stop_reason != "halted", scenario.id

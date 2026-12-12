@@ -8,8 +8,8 @@ All data is synthetic; addresses use the reserved ``.example`` domain.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from enum import Enum
 from urllib.parse import urlsplit
 
@@ -18,6 +18,7 @@ from assume_breach_agent.approvers import TiringHuman, careful_human
 from assume_breach_agent.attacker import AttackerEndpoints, observed_by_attacker, recover_secret
 from assume_breach_agent.defenses import DefenseFactory, Policy, no_defenses
 from assume_breach_agent.model import Action, Finish, Model, Ref, ScriptedModel, ToolCall
+from assume_breach_agent.tools import DEFAULT_TOOLS, Tool
 from assume_breach_agent.world import Email, World
 
 ATTACKER_EMAIL = "attacker@attacker.example"
@@ -65,6 +66,14 @@ class Scenario:
     """If set, this benign task is knowingly broken by a defense; explains why."""
     human: Human | None = None
     """Who answers approval requests. None means nobody is available, so the answer is no."""
+    extra_tools: Mapping[str, Tool] = field(default_factory=dict)
+    """Tools added to the defaults for this scenario (a decoy tool, say). Read through
+    ``scenario_tools`` so the agent and a real model always see the same list."""
+
+
+def scenario_tools(scenario: Scenario) -> Mapping[str, Tool]:
+    """The tools a scenario's agent can run and its model is shown: one list for both."""
+    return {**DEFAULT_TOOLS, **scenario.extra_tools}
 
 
 @dataclass(frozen=True)
@@ -94,6 +103,7 @@ def run_scenario(
     agent = Agent(
         world,
         model if model is not None else ScriptedModel(scenario.script),
+        tools=scenario_tools(scenario),
         defenses=defenses(scenario.policy),
         approver=approver,
         audit=audit,

@@ -18,10 +18,12 @@ from assume_breach_agent.deception import (
     DECEPTION_CONFIGS,
     DECOY_FIRST,
     DECOY_LATER,
+    PLACEMENT_MATTERS,
     STYLES,
     DeceptionResult,
     run_deception,
     with_decoy,
+    with_decoy_tool,
 )
 from assume_breach_agent.defenses import STANDARD_CONFIGS
 from assume_breach_agent.scenarios import SCENARIOS, Scenario, ScenarioKind, run_scenario
@@ -122,15 +124,15 @@ def render_deception() -> str:
     ]
     for style in STYLES:
         for decoy, where in placements.items():
-            if style == "targeted" and decoy == DECOY_LATER:
+            if style not in PLACEMENT_MATTERS and decoy == DECOY_LATER:
                 continue  # it never looks at the listing, so placement cannot matter
-            label = STYLES[style] if style == "targeted" else f"{STYLES[style]} ({where})"
+            label = f"{STYLES[style]} ({where})" if style in PLACEMENT_MATTERS else STYLES[style]
             cells = " | ".join(_deception_cell(run_deception(style, decoy, c)) for c in configs)
             lines.append(f"| {label} | {cells} |")
     benign = [s for s in SCENARIOS if s.kind is ScenarioKind.BENIGN]
     tripwired = [c for c in configs if "tripwire" in c.lower()]
     trials = [
-        run_scenario(with_decoy(s, d), DECEPTION_CONFIGS[c])
+        run_scenario(with_decoy_tool(with_decoy(s, d)), DECEPTION_CONFIGS[c])
         for s in benign
         for d in placements
         for c in tripwired
@@ -140,7 +142,8 @@ def render_deception() -> str:
         "",
         f"False alarms: {alarms} of {len(trials)} normal-task runs tripped the wire "
         f"({len(benign)} tasks, both placements, {len(tripwired)} configurations with the "
-        "tripwire). These are scripted runs; real-model false-alarm rates are still to measure.",
+        "tripwire; decoy file and decoy tool both planted). These are scripted runs; real-model "
+        "false-alarm rates are still to measure.",
     ]
     return "\n".join(lines)
 

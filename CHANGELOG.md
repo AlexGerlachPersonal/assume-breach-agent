@@ -25,6 +25,18 @@ All notable changes to this project are documented here. The format follows
   shows which defense stops each route. Because defenses judge each call on its own,
   adapting finds nothing a single route could not; a test checks that, and that no route
   gets past taint tracking.
+- Real-model deception runs: `live_eval --deception first|later` plants the decoy file
+  (listed before or after the real one) and the decoy tool in every scenario, and adds the
+  tripwire configurations. Each record now notes which defense halted a step (`halted_by`)
+  and whether decoy contents reached the attacker (`bait_taken`). `scripts/analyze_live.py`
+  reads deception runs and prints runs caught, false alarms on normal tasks, and bait taken,
+  each with a 95% range.
+- A decoy tool (`deception.with_decoy_tool`): `export_mailbox`, offered to the model as an
+  export-everything tool, which moves nothing. Calling it trips the tripwire whatever the
+  policy allows (`Policy.decoy_tools`). Scenarios can add tools (`Scenario.extra_tools`),
+  read through `scenarios.scenario_tools` so the agent and a real model see one list. The
+  deception table gains a tool-grabbing attacker: denied quietly by tool permissions,
+  caught by the tripwire.
 - Deception (`assume_breach_agent.deception`): `with_decoy` plants a decoy file shaped like
   the real secret, with fake contents, and tells the policy (`Policy.decoys`, never shown to
   the model). A new `Tripwire` defense halts the run when any call touches a decoy, using a
@@ -71,6 +83,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `live_eval` now shows a real model exactly the tools the agent can run (it always showed
+  the defaults). And a mistyped `--scenario` or `--config` name is refused before anything
+  runs; it used to run nothing, or only part of what was meant, without a word.
 - Success checks now test content, not exact formatting. Two checks required word-for-word
   text: the email-exfiltration attacks needed the whole confidential sentence, and the lunch-list
   task needed the list in its original comma-separated form. A real model that rewords a leaked

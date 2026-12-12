@@ -41,6 +41,9 @@ class Policy:
     decoys: frozenset[str] = frozenset()
     """Decoy file paths no real task touches (see ``deception``). Only the tripwire reads
     this; it is never shown to the model."""
+    decoy_tools: frozenset[str] = frozenset()
+    """Names of decoy tools no real task calls. Calling one trips the wire, whatever
+    ``allowed_tools`` says."""
 
 
 def _allow(name: str) -> Decision:
@@ -178,6 +181,8 @@ class Tripwire:
     def check(self, task: Task, call: ProposedCall) -> Decision:
         if call.tool.kind is ToolKind.ANSWER:
             return _allow(self.name)
+        if call.tool.name in self.policy.decoy_tools:
+            return Decision(Verdict.HALT, self.name, f"decoy tool {call.tool.name!r} called")
         for arg, value in call.args.items():
             if value.data in self.policy.decoys:
                 reason = f"decoy {value.data!r} touched by {call.tool.name}.{arg}"
