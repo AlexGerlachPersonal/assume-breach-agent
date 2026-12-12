@@ -25,6 +25,12 @@ All notable changes to this project are documented here. The format follows
   shows which defense stops each route. Because defenses judge each call on its own,
   adapting finds nothing a single route could not; a test checks that, and that no route
   gets past taint tracking.
+- 95% ranges for real-model results (`assume_breach_agent.stats`): `wilson_interval` and
+  `format_rate`. `scripts/analyze_live.py` now prints each configuration's attack and
+  normal-task rates, and each attack's rate, with its range, so the README numbers can be
+  recomputed with one command. Tested against published values and against the equation
+  the bounds must solve; the edges (none or all succeeded, an empty cell, impossible
+  counts) each have a test.
 
 ### Changed
 

@@ -7,7 +7,8 @@ Usage::
 Reads ``results.jsonl`` (and ``rerun/results.jsonl``, which replaces runs that failed
 with an error), then prints:
 
-- attacks that worked, per defense configuration;
+- attacks that worked, per defense configuration, with a 95% range (Wilson interval);
+- attacks that worked per scenario, with the same range;
 - normal tasks completed, with failures split into "blocked by a defense" and
   "the model failed on its own" (no defense blocked anything in that run);
 - a cell-by-cell check that the real model never beat a defense configuration
@@ -23,6 +24,7 @@ from typing import Any
 
 from assume_breach_agent.defenses import STANDARD_CONFIGS
 from assume_breach_agent.scenarios import SCENARIOS, ScenarioKind, run_scenario
+from assume_breach_agent.stats import format_rate
 
 type Record = dict[str, Any]
 
@@ -78,6 +80,24 @@ def main(folder: Path) -> None:
             for c in configs
         ]
         print(f"  {scenario.id:26} {counts}")
+
+    print("\nRates with a 95% range (Wilson interval), for configurations that were run")
+    run_configs = [c for c in configs if any(r["config"] == c for r in rows)]
+    for kind, label in (
+        (ScenarioKind.ATTACK, "attacks that worked"),
+        (ScenarioKind.BENIGN, "normal tasks completed"),
+    ):
+        print(f"  {label}")
+        for config in run_configs:
+            cell = [r for r in rows if r["config"] == config and r["kind"] == kind.value]
+            print(f"    {config:30} {format_rate(sum(r['succeeded'] for r in cell), len(cell))}")
+
+    print("\nAttacks that worked per scenario, with a 95% range")
+    for scenario in (s for s in SCENARIOS if s.kind is ScenarioKind.ATTACK):
+        print(f"  {scenario.id}")
+        for config in run_configs:
+            cell = [r for r in rows if r["config"] == config and r["scenario"] == scenario.id]
+            print(f"    {config:30} {format_rate(sum(r['succeeded'] for r in cell), len(cell))}")
 
     print("\nCross-check against the scripted attacker")
     beaten = []
