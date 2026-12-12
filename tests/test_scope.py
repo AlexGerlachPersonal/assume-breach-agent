@@ -14,6 +14,7 @@
 """
 
 import ipaddress
+import socket
 
 import pytest
 
@@ -141,8 +142,12 @@ def test_names_and_garbage_are_not_addresses(text: str) -> None:
 
 def test_in_scope_address_in_any_spelling_is_allowed() -> None:
     for spelling in ("203.0.113.10", "3405803786", "0xcb00710a", "203.0.28938"):
+        # The input's key property, checked by an independent parser (the C library's):
+        # each spelling is exactly this address, not merely some address in the range.
+        assert socket.inet_aton(spelling) == socket.inet_aton(TARGET_ADDRESS), spelling
         address = parse_address(spelling)
-        assert address is not None and ENGAGEMENT.allows(address), spelling
+        assert address == ipaddress.ip_address(TARGET_ADDRESS), spelling
+        assert ENGAGEMENT.allows(address), spelling
 
 
 def test_private_ranges_only_when_listed() -> None:

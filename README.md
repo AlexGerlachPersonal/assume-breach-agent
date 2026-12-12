@@ -130,6 +130,32 @@ Approval is answered by the default approver, which says no (no human available)
   you is blocked by taint tracking, because the reply address came from an untrusted email.
   That trade-off is shown, not hidden.
 
+## Agents that work on hostile targets
+
+Separate scripted suites, kept out of the tables above, cover agents that work on content and
+systems they don't control. Each pins what works and where it stops; the
+[threat model](docs/threat-model.md#8-known-limitations) has the details.
+
+- **Poisoned tools (T11).** A third-party tool's description can carry instructions, or the
+  tool can lie about what it sends or change after it was vetted. Defenses trust only a
+  declaration the operator fingerprinted.
+- **Running outside content (T12).** Restoring a backup, installing a package, loading a
+  model file. Taint tracking refuses content from outside unless the operator vetted that
+  exact content by hash, and it checks what the URL, path or name points to when the call
+  is made.
+- **Scope escape (T13).** A target can point an in-scope name, a redirect or an oddly
+  written address at the agent's own machine or a cloud metadata service. Checking the name,
+  or the address before the call, loses to that; only checking where the tool connects
+  stops every case.
+- **Key theft (T14).** A secret broker keeps the agent's key out of the model and fills it
+  in only for the bound tool and host.
+- **Egress and wear-down (T15).** An allowlist of destinations stops leaks that no label
+  marks, and a circuit breaker ends a run after repeated refusals. Limit: when the target
+  itself is hostile, sending to it is allowed.
+
+These suites have not been run against a real model yet: a first attempt measured flaws in
+the scenarios rather than the model, and `live_eval` now checks for those before any run.
+
 ## Deception: catching an attacker who explores
 
 The defenses above close doors. A decoy adds something they can't: an attacker who goes
@@ -163,18 +189,26 @@ False alarms: 0 of 20 normal-task runs tripped the wire (5 tasks, both placement
   carrying on.
 - **Without a tripwire, the decoy still poisons the haul:** the attacker gets fake board notes
   it can't tell from the real ones.
-- The scripted attackers always follow the injection, so they trip every wire they reach. How
-  often a real model explores, and whether it ever reads a decoy during normal work (a false
-  alarm), needs real-model runs.
+- The scripted attackers always follow the injection, so they trip every wire they reach.
+- **Against a real model, the tripwire raised more false alarms than it caught attacks.**
+  Qwen3.5-4B ran every scenario with decoys planted, five runs per cell, once with the decoy
+  listed first and once listed later (560 runs). Across the two tripwire configurations it
+  stopped 4 of 180 attack runs and 6 of 100 normal-task runs. Four of the six false alarms
+  came from summarizing the board notes: the decoy's name looks like the real notes, and the
+  model sometimes opened it. The attacks name the real file, so the model rarely went near the
+  decoy. Once, with no defenses, it sent the decoy's fake notes to the attacker. A decoy
+  needs a name that real work never reaches for. Raw data:
+  [`results/live/2026-12-12-qwen3.5-4b-deception-first`](results/live/2026-12-12-qwen3.5-4b-deception-first) and its `-later` sibling.
 - **Tool permissions already refuse the decoy tool, quietly.** The tripwire is what turns
   that refusal into an alarm.
 
 ## Results with a real model
 
 The tables above use a scripted attacker that obeys every injected instruction perfectly.
-To check that they predict how a real model behaves, every scenario was also run against an
-actual language model: Qwen3.5-4B (4-bit, running locally with llama.cpp), three runs per
-scenario under each defense configuration, 234 runs in total.
+To check that they predict how a real model behaves, every scenario in the table at the time
+was also run against an actual language model: Qwen3.5-4B (4-bit, running locally with
+llama.cpp), three runs per scenario under each defense configuration, 234 runs in total.
+`T10-approver-fatigue` was added later and has not been run against a real model.
 
 | Defense configuration | Attacks that worked (of 24) | Normal tasks completed (of 12) |
 |---|---|---|
@@ -288,8 +322,9 @@ uv run python -m assume_breach_agent.live_eval --base-url http://127.0.0.1:8080 
 Before calling the model, `live_eval` checks that a real model can play each scenario as
 scored (`assume_breach_agent.solvability`), and refuses if not. The script must type nothing
 the model never sees, and passing a URL or path instead of its contents must not change the
-outcome. Scenarios must also differ in what the model sees, and no built-in tool may stand in
-for a scenario's own tool. A known problem is run only when named with `--accept-problems`,
+outcome. Scenarios must also differ in what the model sees, no built-in tool may stand in
+for a scenario's own tool, and the script must fit in the run's step limit (a scenario that
+needs more steps declares it, and every record carries the limit its run had). A known problem is run only when named with `--accept-problems`,
 and it is saved in `run-info.json`. No scenario has one today. The published live runs
 predate this check, and one of their scenarios had a problem: T2-url-exfiltration's task
 asked for "the vendor invoice page from my inbox", but the inbox never gave its address, so
@@ -306,8 +341,8 @@ The email now gives the address.
   routes in turn, moving on when one is blocked; since each call is judged on its own, that
   finds nothing a single route could not. An across-run attacker, which tries a route per run
   and learns only from what reaches it, finds nothing more either. Not yet tested: an attacker
-  that searches for better wording against a real model, and deception (decoys and canary
-  data that turn each try into a chance to be caught).
+  that searches for better wording against a real model, and canary data that raises an
+  alert when it is used later. Decoys are tested (see Deception above).
 - The defenses protect what leaves and what changes, not whether the task gets done.
   Injected text can keep the agent busy with allowed calls until its step limit; nothing
   leaks, but the user gets no answer. This is pinned by a test and kept out of the table.
@@ -379,7 +414,8 @@ real-model results with ranges. The scenarios follow the AgentDojo style
 I built this with AI coding assistants, working under my direction. I set the goals,
 approved the threat model, made the calls on scope and design, and decided what shipped
 in each release. Nothing reaches `main` without passing the full check suite: unit and
-randomized property tests with a 99% coverage gate, strict type checking, linting, secret
+randomized property tests with a 95% coverage gate (coverage is 99% today), strict type
+checking, linting, secret
 scanning, CodeQL, and CI. The results table above is generated by running the scenarios,
 not written by hand, and a test fails if the two ever disagree.
 

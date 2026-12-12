@@ -24,6 +24,11 @@ All notable changes to this project are documented here. The format follows
   problem, so a new one is a deliberate change.
 - `Scenario.withheld_tools`: built-in tools a scenario does not offer, for a scenario whose
   own tool a built-in one would replace in practice.
+- `Scenario.step_limit` and a fifth solvability check, **too long**: `live_eval` refuses a
+  scenario whose script needs more steps than the run allows. Found in a repo-wide review:
+  `T10-approver-fatigue` takes 13 steps and `live_eval` stops runs at 10, so a real-model run
+  would always have been cut off. It now declares a limit of 20, and every record carries the
+  step limit its run had.
 - An attacker-side scorer (`assume_breach_agent.attacker`): from only what reached places
   the attacker controls (their mail, their servers, links in the final answer), can the
   attacker recover the secret? It reads text as is and undoes URL, base64, hex and reversed
@@ -198,6 +203,18 @@ All notable changes to this project are documented here. The format follows
   real-model leak-type verdicts are unchanged.
 
 ### Fixed
+
+- `report.update` refuses a document whose end marker is missing or comes first. Before, it
+  checked only the start marker and silently replaced everything after it. Found by
+  deliberately breaking the code: no test noticed.
+- Docs that had fallen behind the code:
+  - the README claimed a 99% coverage gate (the gate is 95%; coverage is 99%);
+  - the README and threat model said every scenario had been run against a real model
+    (T10 and the T11 to T15 suites have not);
+  - both called decoys untested against a real model (the deception runs measure them);
+  - the README never mentioned the T11 to T15 work;
+  - the threat model's defense table left out running content, the secret broker and the
+    connect-time scope check, and its scenario table stopped at T10.
 
 - `live_eval` now shows a real model exactly the tools the agent can run (it always showed
   the defaults). And a mistyped `--scenario` or `--config` name is refused before anything

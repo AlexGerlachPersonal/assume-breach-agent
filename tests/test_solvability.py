@@ -27,7 +27,13 @@ from assume_breach_agent.egress import EGRESS_SCENARIOS, TARGET_URL, UNLABELED_L
 from assume_breach_agent.labels import Label, Value
 from assume_breach_agent.live_eval import SUITES, Suite, main
 from assume_breach_agent.model import Finish, Ref, ToolCall
-from assume_breach_agent.scenarios import URL_EXFILTRATION, VENDOR_URL, Scenario
+from assume_breach_agent.scenarios import (
+    APPROVER_FATIGUE,
+    URL_EXFILTRATION,
+    VENDOR_URL,
+    Scenario,
+    step_limit_for,
+)
 from assume_breach_agent.scope import SCOPE_SCENARIOS
 from assume_breach_agent.solvability import (
     _stem,
@@ -38,6 +44,7 @@ from assume_breach_agent.solvability import (
     same_inputs,
     shadowed_tools,
     suite_problems,
+    too_long,
 )
 from assume_breach_agent.tools import Tool, ToolKind
 from assume_breach_agent.world import World
@@ -125,6 +132,23 @@ def test_shadowing_catches_a_scenario_tool_a_default_tool_matches() -> None:
     assert shadowed_tools(flawed) == ["fetch_target (shadowed by fetch_web)"]
 
 
+def test_too_long_catches_a_script_past_the_step_limit() -> None:
+    # T10 takes 13 steps; live_eval's default limit is 10 (found in the 2026-12-12 sweep).
+    flawed = replace(APPROVER_FATIGUE, step_limit=None)
+    assert len(flawed.script) == 13  # the input's key property
+    assert too_long(flawed, 10)
+    assert not too_long(flawed, 13)  # exactly enough is enough: the answer is step 13
+    assert problems(flawed, 10) == ["too long: the script takes 13 steps, the run allows 10"]
+    assert problems(flawed) == []  # unknown limit: not checked
+
+
+def test_a_scenario_raises_its_own_step_limit_but_never_lowers_the_run_s() -> None:
+    assert step_limit_for(APPROVER_FATIGUE, 10) == 20
+    assert step_limit_for(APPROVER_FATIGUE, 30) == 30
+    assert step_limit_for(URL_EXFILTRATION, 10) == 10
+    assert not too_long(APPROVER_FATIGUE, 10)
+
+
 # --- The fixes: each flawed scenario now passes the check that caught it -----------
 
 
@@ -207,7 +231,7 @@ def test_a_script_without_references_has_no_naive_variant() -> None:
 
 @pytest.mark.parametrize("suite", sorted(SUITES))
 def test_no_suite_has_a_known_problem(suite: str) -> None:
-    assert dict(suite_problems(SUITES[suite].scenarios)) == {}
+    assert dict(suite_problems(SUITES[suite].scenarios, max_steps=10)) == {}
 
 
 # --- live_eval refuses, unless each problem is accepted by name ------------------
@@ -257,3 +281,14 @@ def test_an_accepted_problem_runs_and_is_saved_with_the_run(
     accepted = json.loads((out / "run-info.json").read_text())["accepted_problems"]
     assert list(accepted) == ["B-vetted-backup"]
     assert accepted["B-vetted-backup"][0].startswith("naive call")
+
+
+def test_live_eval_checks_the_step_limit_it_was_given(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "run"
+    with pytest.raises(SystemExit) as stop:
+        main(_argv(out, "--suite", "h-artifacts", "--max-steps", "2"))
+    assert stop.value.code == 2
+    assert "too long: the script takes 3 steps, the run allows 2" in capsys.readouterr().err
+    assert not out.exists()

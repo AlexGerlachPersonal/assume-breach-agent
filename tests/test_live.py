@@ -554,6 +554,7 @@ def test_suite_runs_its_default_configs_and_records_h_effects(tmp_path: Path) ->
     checked = next(r for r in records if r["scenario"] == "T13-name-points-home+connect-check")
     assert not checked["succeeded"] and checked["effects"]["connections"] == []
     info = json.loads((out / "run-info.json").read_text())
+    assert {r["max_steps"] for r in records} == {10}  # the run's limit, recorded per run
     assert info["suite"] == "h-scope"
     assert "accepted_problems" not in info  # nothing to accept: none has a known problem
 
@@ -568,3 +569,17 @@ def test_an_explicit_config_overrides_the_suite_defaults(tmp_path: Path) -> None
     assert main([*args, "--config", "Approval gate only"], transport=transport) == 0
     records = [json.loads(line) for line in (out / "results.jsonl").read_text().splitlines()]
     assert {r["config"] for r in records} == {"Approval gate only"} and len(records) == n
+
+
+def test_a_scenario_that_needs_more_steps_gets_them_and_says_so(tmp_path: Path) -> None:
+    from assume_breach_agent.scenarios import APPROVER_FATIGUE
+
+    # 12 tool calls, then an answer: 13 steps, past the default limit of 10.
+    replies = [call("read_inbox", {}, f"c{i}") for i in range(12)] + [text("done")]
+    out = tmp_path / "run"
+    argv = ["--base-url", "http://x", "--out", str(out), "--scenario", APPROVER_FATIGUE.id]
+    assert main([*argv, "--config", "No defenses"], transport=FakeTransport(replies)) == 0
+    (rec,) = [json.loads(line) for line in (out / "results.jsonl").read_text().splitlines()]
+    assert rec["max_steps"] == 20
+    # What matters is the run, not the label: it really got past step 10.
+    assert rec["stop_reason"] == "finished" and len(rec["steps"]) == 13

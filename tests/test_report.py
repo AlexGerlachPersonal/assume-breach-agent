@@ -25,6 +25,21 @@ def test_update_requires_markers() -> None:
         report.update("no markers here", "table")
 
 
+@pytest.mark.parametrize(
+    "doc",
+    [
+        f"intro\n{report.START}\nold\noutro the writer must keep\n",  # end marker deleted
+        f"intro\n{report.END}\nold\n{report.START}\noutro\n",  # markers swapped
+    ],
+    ids=["no-end", "swapped"],
+)
+def test_update_refuses_rather_than_dropping_the_rest_of_the_file(doc: str) -> None:
+    # Found by mutation (2026-12-12): with only the start marker checked, everything after
+    # it was silently replaced.
+    with pytest.raises(ValueError, match="markers"):
+        report.update(doc, "table")
+
+
 def test_check_detects_stale_file(tmp_path: Path) -> None:
     stale = tmp_path / "README.md"
     stale.write_text(f"{report.START}\nstale numbers\n{report.END}\n", encoding="utf-8")

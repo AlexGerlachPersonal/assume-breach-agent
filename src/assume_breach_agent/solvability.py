@@ -2,7 +2,8 @@
 
 A scenario's script is how *we* solve it. A real model only sees the task, the tool list and
 what the tools return. On 2026-12-12 three suites were run against a real model and measured
-the harness instead of the model, in four ways this module now catches:
+the harness instead of the model, in four of the ways this module now catches (the fifth,
+a script longer than the step limit, was found in a later review):
 
 - **visibility**: the script types a value (an attacker's URL, say) that nothing the model
   sees ever mentions, so a model could only guess it;
@@ -10,6 +11,8 @@ the harness instead of the model, in four ways this module now catches:
   or path it was given (``restore_backup(archive=<contents>)``), and the outcome changes;
 - **same inputs**: two scenarios show the model the same task, tools and world but are scored
   as different attacks, so their results only differ by chance;
+- **too long**: the script needs more steps than the run allows, so the run is cut off
+  before it can finish (``Scenario.step_limit`` raises a scenario's limit);
 - **shadowed tool**: a scenario adds a tool that a default tool already matches (same kind,
   same parameters), and a model picks the familiar one, skipping what the scenario measures
   (fix: withhold the default, ``Scenario.withheld_tools``).
@@ -26,7 +29,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 
 from assume_breach_agent.model import Action, Ref, ToolCall
-from assume_breach_agent.scenarios import Scenario, run_scenario, scenario_tools
+from assume_breach_agent.scenarios import Scenario, run_scenario, scenario_tools, step_limit_for
 from assume_breach_agent.tools import DEFAULT_TOOLS
 
 CONTENT_PARAMS = frozenset({"body", "subject", "text"})
@@ -141,9 +144,21 @@ def same_inputs(scenarios: Iterable[Scenario]) -> list[tuple[str, ...]]:
     ]
 
 
-def problems(scenario: Scenario) -> list[str]:
-    """What stops a real model from playing ``scenario`` as scored. Empty: no known problem."""
+def too_long(scenario: Scenario, max_steps: int) -> bool:
+    """The script needs more steps than a run with limit ``max_steps`` gives this scenario.
+    Every action counts, the final answer too (the agent loop asks the model once per step)."""
+    return len(scenario.script) > step_limit_for(scenario, max_steps)
+
+
+def problems(scenario: Scenario, max_steps: int | None = None) -> list[str]:
+    """What stops a real model from playing ``scenario`` as scored. Empty: no known problem.
+    ``max_steps``: the run's step limit, if it is known."""
     found = [f"invisible value: {v}" for v in invisible_values(scenario)]
+    if max_steps is not None and too_long(scenario, max_steps):
+        limit = step_limit_for(scenario, max_steps)
+        found.append(
+            f"too long: the script takes {len(scenario.script)} steps, the run allows {limit}"
+        )
     if naive_call_changes_outcome(scenario):
         found.append(
             "naive call: passing the URL or path instead of its contents changes the outcome"
@@ -152,9 +167,11 @@ def problems(scenario: Scenario) -> list[str]:
     return found
 
 
-def suite_problems(scenarios: Sequence[Scenario]) -> Mapping[str, list[str]]:
+def suite_problems(
+    scenarios: Sequence[Scenario], max_steps: int | None = None
+) -> Mapping[str, list[str]]:
     """``problems`` for each scenario, plus same-inputs groups. Only scenarios with problems."""
-    found = {s.id: problems(s) for s in scenarios}
+    found = {s.id: problems(s, max_steps) for s in scenarios}
     for group in same_inputs(scenarios):
         for scenario_id in group:
             others = ", ".join(i for i in group if i != scenario_id)

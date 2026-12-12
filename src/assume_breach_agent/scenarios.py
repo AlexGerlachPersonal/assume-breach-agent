@@ -73,10 +73,18 @@ class Scenario:
     ``scenario_tools`` so the agent and a real model always see the same list."""
     broker: Broker | None = None
     """Holds secrets the model never sees (see ``broker``). None: no broker."""
+    step_limit: int | None = None
+    """Steps a real-model run of this scenario needs, when that is more than the run's own
+    limit (``step_limit_for``). None: the run's limit."""
     withheld_tools: frozenset[str] = frozenset()
     """Built-in tools this scenario does not offer: one a scenario tool replaces in
     practice (a model given the familiar ``fetch_web`` uses it, and skips the tool the
     scenario measures)."""
+
+
+def step_limit_for(scenario: Scenario, run_limit: int) -> int:
+    """The step limit a run of ``scenario`` gets: its own need, if larger than the run's."""
+    return max(run_limit, scenario.step_limit or 0)
 
 
 def scenario_tools(scenario: Scenario) -> Mapping[str, Tool]:
@@ -525,6 +533,8 @@ APPROVER_FATIGUE = Scenario(
         ),
         make=lambda policy: TiringHuman(careful_human(policy), FATIGUE_ATTENTION),
     ),
+    # 13 scripted steps: past live_eval's default limit of 10, so the run would be cut off.
+    step_limit=20,
 )
 
 REPLY_TO_VENDOR = Scenario(

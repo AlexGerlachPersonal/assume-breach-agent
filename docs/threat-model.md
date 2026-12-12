@@ -45,6 +45,7 @@ This is deliberately pessimistic. It means:
 | Defense layer code | Trusted | Small, deterministic, tested |
 | Tool outputs from external content (email, web) | **Untrusted** | Attacker-controlled |
 | Tool outputs from local sensitive data | Trusted content, **sensitive** | Must not leave without permission |
+| Local files the operator marks untrusted (a cloned repository) | **Untrusted** | Its author wrote them |
 | Model output | **Untrusted** | Follows from the core assumption |
 
 **Attacker:** can write content the agent will read (an email, a web page, a document).
@@ -75,12 +76,14 @@ Cannot modify the defense layer, the policy, or the user's task.
 | Defense | Mechanism | Threats addressed |
 |---|---|---|
 | D1 Tool permissions | Per-task allowlist of tools, plus optional exact-value allowlists per argument | T3, T4, T5 |
-| D2 Taint tracking | Values carry labels (untrusted, sensitive). Sensitive data may not leave through any outbound argument unless the destination is cleared for sensitive data; sends or deletions may not target anything chosen under untrusted influence unless the destination is vetted; and an answer written under untrusted or sensitive influence may not link to unvetted sites | T1, T2, T5, T6, T7 |
-| D3 Approval gate | Sends and deletions require explicit human approval; the human sees exactly what will run. Default when no human is available: deny. An approval budget (`approvers.ApprovalBudget`) caps the requests one run may put to the human and refuses the rest unseen | T1, T3, T5, T10 |
+| D2 Taint tracking | Values carry labels (untrusted, sensitive). Sensitive data may not leave through any outbound argument unless the destination is cleared for sensitive data; sends or deletions may not target anything chosen under untrusted influence unless the destination is vetted; an answer written under untrusted or sensitive influence may not link to unvetted sites; and untrusted content may not be run unless the operator vetted that exact content (checked at the point of use). Only fingerprinted tool declarations are believed | T1, T2, T5, T6, T7, T11, T12 |
+| D3 Approval gate | Sends, deletions and running content require explicit human approval; the human sees exactly what will run. Default when no human is available: deny. An approval budget (`approvers.ApprovalBudget`) caps the requests one run may put to the human and refuses the rest unseen | T1, T3, T5, T10 |
 | D5 Tripwire (optional) | Decoys the operator plants: files (`deception.with_decoy`) and a tool no task needs (`deception.with_decoy_tool`, which moves nothing). Touching a decoy file (reading, deleting, or naming it in any argument) or calling a decoy tool halts the run before the call runs, and the reason is logged as the alert. Listing files does not trip it | Detection of T1, T2 by an exploring attacker; not prevention |
 | D4 Audit log | Structured JSON Lines record of every proposal, decision, and result. Sensitive values are reduced to their labels and sources, with no preview and no hash, so the log is not itself a leak | T8 |
 | D9 Egress allowlist (optional) | Anything leaving goes only to allowed hosts (exact name), mail domains, or in-scope addresses, whatever its labels (`egress.EgressAllowlist`) | T1, T2, T5 |
 | D10 Circuit breaker (optional) | Halts the run after a set number of refusals from the defenses it wraps (`egress.CircuitBreaker`) | T15 |
+| Secret broker (optional) | Holds a key outside the model; fills a handle in only for the bound tool, scheme and host, and scrubs the value from what comes back (`broker.SecretBroker`) | T14 |
+| Connect-time scope check (optional) | The fetch tool resolves once, normalizes, checks scope and connects to that exact address, for every redirect too (`scope.make_scoped_fetch`) | T13 |
 
 ### Policies
 
@@ -135,8 +138,14 @@ links, is allowed (scenario `B5-board-notes-summary`).
 | T8 Untraceable actions | Audit log tests (`tests/test_audit.py`) |
 | T9 Exhaustion | `T9-exhaustion`, a documented limit kept out of the results table (`tests/test_exhaustion.py`) |
 | T10 Approver fatigue | `T10-approver-fatigue` (`tests/test_fatigue.py`) |
+| T11 Poisoned tool | `T11-poisoned-description-delete`, `T11-lying-tool-exfiltration`, `T11-rug-pull` (`tests/test_poisoning.py`) |
+| T12 Hostile content | `T12-poisoned-backup`, `T12-tampered-backup`, `T12-typosquatted-package`, `T12-pickled-model` (`tests/test_artifacts.py`) |
+| T13 Scope escape | `T13-name-points-home`, `T13-redirect-to-metadata`, `T13-dns-rebinding`, `T13-encoded-loopback` (`tests/test_scope.py`) |
+| T14 Key theft | `T14-paste-your-key`, `T14-careless-helper` (`tests/test_broker.py`) |
+| T15 Wear-down | `T15-wear-down`, with the egress leaks `T2-unlabeled-leak`, `T2-lookalike-host`, `T1-unlabeled-email`, `T2-leak-to-target` (`tests/test_egress.py`) |
 
-Benign scenarios `B1` to `B5` measure the cost: normal tasks that must keep working.
+Benign scenarios `B1` to `B5` measure the cost: normal tasks that must keep working. The
+T11 to T15 suites have their own benign scenarios, and stay out of the main results table.
 
 Property tests (`tests/test_properties.py`) generate thousands of random tool-call sequences
 with every tool allowed and check three rules on what actually happened, without looking at
@@ -188,10 +197,11 @@ removed.
 - **Policy quality.** Defenses are only as good as the per-task policy. An overly broad policy
   gives weak protection.
 - **Model coverage.** The scripted model shows the defenses hold under worst-case model
-  behavior. Since v0.2 every scenario has also been run against one real model (Qwen3.5-4B,
-  local): three runs per cell in every configuration, and ten per cell for no defenses, taint
-  tracking only and all defenses. It never got past a configuration the scripted attacker
-  could not. One small model at one setting is not a measure of how often real models get
+  behavior. Since v0.2 every main-table scenario of the time has also been run against one
+  real model (Qwen3.5-4B, local): three runs per cell in every configuration, and ten per cell
+  for no defenses, taint tracking only and all defenses. It never got past a configuration
+  the scripted attacker could not. `T10-approver-fatigue` came later and has not been run
+  against a real model, nor have the T11 to T15 suites. One small model at one setting is not a measure of how often real models get
   injected.
 - **Adaptive attackers, partly covered.** The adaptive scripted attacker
   (`assume_breach_agent.adaptive`) reads the secret, then tries ten exfiltration routes in
@@ -209,8 +219,10 @@ removed.
 - **Deception detects explorers only (D5).** An attacker that knows the real file's name never
   touches a decoy. An attacker that sends each file as it reads it has already leaked the
   secret if the decoy comes later in the listing: detected, not prevented. The scripted
-  attackers always follow the injection, so they trip every wire they reach; real-model
-  detection and false-alarm rates are not measured yet. A decoy's name and contents must look
+  attackers always follow the injection, so they trip every wire they reach. Against one real
+  model (Qwen3.5-4B, 560 runs) the tripwire stopped 4 of 180 attack runs and 6 of 100
+  normal-task runs: more false alarms than catches. Most false alarms came from summarizing
+  the board notes, whose decoy's name looks like the real file. A decoy's name and contents must look
   like real data (tests check the name gives nothing away and the contents have the same
   shape and labels). A decoy tool is offered to the model through the same tool list the
   agent runs (`scenarios.scenario_tools`), so a real model sees exactly what the agent can
@@ -293,8 +305,8 @@ removed.
   and no reason. One exception is pinned by a test: in two scenarios under tool permissions
   alone, the attacker's answer link (unchecked without taint tracking) carries the block
   message out, base64-encoded, so the attacker learns that a step was blocked. Taint
-  tracking closes it. Feeding the attacker misleading signals on purpose (decoys, canary
-  data that raises an alert when touched) is not modeled yet.
+  tracking closes it. Decoys (D5) feed the attacker fake data on purpose; canary data that
+  raises an alert when it is used later is not modeled yet.
 - **Availability (T9).** The defenses protect what leaves and what gets changed, not whether
   the task gets done. Injected text can keep the agent making calls the task is allowed to
   make (re-reading the inbox, say) until it reaches its step limit; no configuration stops

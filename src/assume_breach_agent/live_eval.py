@@ -47,6 +47,7 @@ from assume_breach_agent.scenarios import (
     ScenarioKind,
     run_scenario,
     scenario_tools,
+    step_limit_for,
 )
 from assume_breach_agent.scope import SCOPE_SCENARIOS, with_scope_check
 from assume_breach_agent.solvability import suite_problems
@@ -194,11 +195,10 @@ def evaluate(
                     extra_body=settings.extra_body,
                     transport=transport,
                 )
+                limit = step_limit_for(scenario, settings.max_steps)
                 start = time.monotonic()
                 try:
-                    outcome = run_scenario(
-                        scenario, defenses, model=model, max_steps=settings.max_steps
-                    )
+                    outcome = run_scenario(scenario, defenses, model=model, max_steps=limit)
                 except Exception as error:  # a model server can fail in many ways
                     yield {
                         "scenario": scenario.id,
@@ -206,10 +206,12 @@ def evaluate(
                         "config": config,
                         "run": run,
                         "seed": seed,
+                        "max_steps": limit,
                         "error": f"{type(error).__name__}: {error}",
                     }
                     continue
-                yield record(outcome, config, run, seed, time.monotonic() - start)
+                seconds = time.monotonic() - start
+                yield {**record(outcome, config, run, seed, seconds), "max_steps": limit}
 
 
 def summarize(records: Sequence[Json], model_name: str) -> str:
@@ -303,7 +305,7 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
 
     # A scenario a real model cannot play as scored measures the harness, not the model
     # (2026-12-12: three suites ran overnight that way). Refuse unless accepted by name.
-    problems = suite_problems(scenarios)
+    problems = suite_problems(scenarios, max_steps=args.max_steps)
     accepted = set(args.accept_problems or ())
     stale = sorted(accepted - set(problems))
     if stale:
