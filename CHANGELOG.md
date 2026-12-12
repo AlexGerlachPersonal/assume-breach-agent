@@ -65,6 +65,10 @@ All notable changes to this project are documented here. The format follows
   defenses (49%, range 38–60%), none of 80 with either defended configuration (range 0–5%).
   The first three seeds reproduced the earlier records exactly. Raw data in
   `results/live/2026-12-11-qwen3.5-4b-10x3`.
+- README and threat model: the limitations now describe what the adaptive attacker covers
+  and what is still untested (learning across runs, searching for wording against a real
+  model, routes outside the catalogue, wearing down a human approver), replacing the line
+  that said no adaptive attacker was tested.
 - README and threat model: the limitations no longer say real-model runs are still to come.
   They now describe what the v0.2 real-model results do and do not show, and note that no
   test yet uses an adaptive attacker.

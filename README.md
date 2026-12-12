@@ -232,11 +232,14 @@ uv run python -m assume_breach_agent.live_eval --base-url http://127.0.0.1:8080 
 ## Honest limitations
 
 - The main results use a scripted model that obeys every injection, which shows the defenses
-  hold in the worst case. The real-model results add one small local model, three runs per
-  cell (see their limits above); they show the defenses behave as predicted, not how safe any
-  particular model is.
-- Neither attacker adapts. The scripted attacks are fixed, and the real model only follows the
-  injected text; no test yet has an attacker that sees a block and tries another route.
+  hold in the worst case. The real-model results add one small local model, three to ten runs
+  per cell (see their limits above); they show the defenses behave as predicted, not how safe
+  any particular model is.
+- Adaptation is only partly tested. An adaptive scripted attacker tries ten exfiltration
+  routes in turn, moving on when one is blocked; since each call is judged on its own, that
+  finds nothing a single route could not. Not yet tested: an attacker that learns across runs
+  or searches for better wording against a real model, and one that wears down a human
+  approver with repeated requests.
 - Defenses are only as good as the per-task policy an operator writes.
 - An approval gate is only as good as the human: a test shows that approving everything
   lets attacks through.

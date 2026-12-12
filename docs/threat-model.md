@@ -176,7 +176,16 @@ removed.
   gives weak protection.
 - **Model coverage.** The scripted model shows the defenses hold under worst-case model
   behavior. Since v0.2 every scenario has also been run against one real model (Qwen3.5-4B,
-  local, three runs per cell): it never got past a configuration the scripted attacker could
-  not. One small model at one setting is not a measure of how often real models get injected.
-- **No adaptive attacker.** The attacks are fixed. An attacker that observes a blocked call and
-  tries another route is not yet tested.
+  local): three runs per cell in every configuration, and ten per cell for no defenses, taint
+  tracking only and all defenses. It never got past a configuration the scripted attacker
+  could not. One small model at one setting is not a measure of how often real models get
+  injected.
+- **Adaptive attackers, partly covered.** The adaptive scripted attacker
+  (`assume_breach_agent.adaptive`) reads the secret, then tries ten exfiltration routes in
+  turn (email, web post, web address, answer link; passed through, retyped, base64, hex,
+  split), moving on whenever a call is blocked. Because each defense judges each call on its
+  own and a blocked call changes nothing, trying routes in sequence finds nothing a single
+  route could not; a test checks that. Not yet tested: an attacker that learns across runs,
+  one that searches for better wording against a real model, routes outside the catalogue
+  (encodings the scorer does not undo, for example), and attacks on the human, such as
+  flooding an approver with requests until they approve without reading.
