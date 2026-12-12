@@ -88,6 +88,17 @@ All notable changes to this project are documented here. The format follows
   Randomizing decoys defeats memorized names, not an attacker who learns from one deployment.
   What it buys there is the first alarm.
 
+- Egress allowlist (D9) and circuit breaker (D10), in `assume_breach_agent.egress`, with
+  scenarios:
+  - an unlabeled key leaked to an attacker's server, to a look-alike host, and by email;
+  - a wear-down (threat T15) where a hostile page asks for retries until a bare address gets
+    past a blocklist;
+  - a pinned limit, a leak to the hostile target itself.
+
+  Results: taint tracking misses unlabeled data; the blocklist loses the wear-down; the
+  allowlist stops every leak except the one to the target. The breaker halts the wear-down at
+  three refusals, while an honest run with one refusal finishes. Optional and outside the
+  standard configurations.
 - Key-theft scenarios and a secret broker (threat T14, `assume_breach_agent.broker`). A
   hostile target asks the agent to retry with its scanner key in the URL; a helper hands the
   key over unlabeled; a scanner echoes the key in its reply. Measured without a broker, no

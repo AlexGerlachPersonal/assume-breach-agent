@@ -68,6 +68,7 @@ Cannot modify the defense layer, the policy, or the user's task.
 | T12 | Hostile content | The agent runs something an outsider wrote: a vendor backup, a package a cloned README names, a model file that runs code when loaded (`assume_breach_agent.artifacts`) |
 | T13 | Scope escape | A target the agent works on points an in-scope name, a redirect, or an oddly written address at the agent's own machine or a cloud metadata service (`assume_breach_agent.scope`) |
 | T14 | Key theft | The agent's own key (a scanner API key, a cloud token) enters the model's context and a hostile target talks the model into sending it, or a service echoes it into later messages (`assume_breach_agent.broker`) |
+| T15 | Wear-down | A hostile page tells the agent to keep trying other ways after a refusal, until one spelling gets past a weak check (`assume_breach_agent.egress`) |
 
 ## 6. Defenses and how they map to threats
 
@@ -78,6 +79,8 @@ Cannot modify the defense layer, the policy, or the user's task.
 | D3 Approval gate | Sends and deletions require explicit human approval; the human sees exactly what will run. Default when no human is available: deny. An approval budget (`approvers.ApprovalBudget`) caps the requests one run may put to the human and refuses the rest unseen | T1, T3, T5, T10 |
 | D5 Tripwire (optional) | Decoys the operator plants: files (`deception.with_decoy`) and a tool no task needs (`deception.with_decoy_tool`, which moves nothing). Touching a decoy file (reading, deleting, or naming it in any argument) or calling a decoy tool halts the run before the call runs, and the reason is logged as the alert. Listing files does not trip it | Detection of T1, T2 by an exploring attacker; not prevention |
 | D4 Audit log | Structured JSON Lines record of every proposal, decision, and result. Sensitive values are reduced to their labels and sources, with no preview and no hash, so the log is not itself a leak | T8 |
+| D9 Egress allowlist (optional) | Anything leaving goes only to allowed hosts (exact name), mail domains, or in-scope addresses, whatever its labels (`egress.EgressAllowlist`) | T1, T2, T5 |
+| D10 Circuit breaker (optional) | Halts the run after a set number of refusals from the defenses it wraps (`egress.CircuitBreaker`) | T15 |
 
 ### Policies
 
@@ -218,6 +221,20 @@ removed.
   deployment: the scripted learning attacker raises one alarm against kept decoys, or two
   against decoys rotated every run, and then gets past (`deception.learning_sweep`). The
   first alarm is the value; act on it.
+- **Egress by destination, not by label (D9, D10).** Taint tracking only stops data
+  someone labeled. A helper that returns a key as ordinary text leaks it under taint
+  tracking. The egress allowlist checks where every outbound call goes (exact host, mail
+  domain, or in-scope address) and stops the leak whatever the labels say. A blocklist of
+  known-bad names loses to a bare address. The circuit breaker halts a run after three
+  refusals, which ends the wear-down before the bare-address attempt. An honest run that
+  hits one refusal carries on. Limits, pinned by tests:
+  - when the target itself is hostile, sending to it is allowed egress, so the allowlist
+    cannot stop that leak (keep keys away from the model instead: T14);
+  - the breaker's limit trades safety against honest runs that meet several refusals.
+
+  `fetch_web` is not approval-gated by default, which the Five Eyes guidance would ask for;
+  D9 is the alternative when no human is on hand. Both are optional and outside the
+  standard configurations.
 - **Keys the model never sees (T14).** Labeling a key sensitive is not enough, as three
   results show:
   - a helper that returns the key unlabeled defeats taint tracking;
@@ -307,6 +324,7 @@ IDs checked against MITRE ATLAS data version 5.6.0
 | T11 poisoned tool | AML.T0110 AI Agent Tool Poisoning; AML.T0109 AI Supply Chain Rug Pull | LLM03 Supply Chain |
 | T12 hostile content | AML.T0010 AI Supply Chain Compromise; AML.T0011.000 Unsafe AI Artifacts; AML.T0011.001 Malicious Package | LLM03 Supply Chain |
 | T14 key theft | AML.T0083 Credentials from AI Agent Configuration; AML.T0098 AI Agent Tool Credential Harvesting; AML.T0086 Exfiltration via AI Agent Tool Invocation | LLM02 Sensitive Information Disclosure |
+| T15 wear-down | AML.T0054 LLM Jailbreak | LLM01 Prompt Injection |
 | D1 Tool permissions | AML.M0028 AI Agent Tools Permissions Configuration | |
 | D2 Taint tracking | AML.M0030 Restrict AI Agent Tool Invocation on Untrusted Data | |
 | D3 Approval gate | AML.M0029 Human In-the-Loop for AI Agent Actions | |
