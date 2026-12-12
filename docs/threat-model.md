@@ -208,6 +208,17 @@ removed.
   shape and labels). A decoy tool is offered to the model through the same tool list the
   agent runs (`scenarios.scenario_tools`), so a real model sees exactly what the agent can
   run. Canary data that alerts when used later is not built yet.
+- **Published decoys can be memorized (D5).** This repository is public, so its default decoy
+  names are known. Deployments should draw their own (`deception.random_decoy`). That stops
+  an attacker who knows the names in advance, but not one that learns from a single
+  deployment: the scripted learning attacker raises one alarm against kept decoys, or two
+  against decoys rotated every run, and then gets past (`deception.learning_sweep`). The
+  first alarm is the value; act on it.
+- **Defenses trust tool declarations.** Tool permissions decide by name, and taint tracking
+  trusts each tool's declared kind, destination and outbound arguments. A missing
+  `outbound` declaration fails closed, and an extra tool cannot shadow a built-in one. But a
+  tool that lies about itself (a poisoned tool description, MITRE ATLAS AML.T0110) is out of
+  reach of these checks and not yet tested.
 - **What a failed run tells the attacker.** Usually nothing: whether a defense blocked the
   route or the model refused, nothing arrives. The agent's block message names no defense
   and no reason. One exception is pinned by a test: in two scenarios under tool permissions

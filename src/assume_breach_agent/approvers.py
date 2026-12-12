@@ -35,7 +35,7 @@ def careful_human(policy: Policy) -> Approver:
         if tool.destination is None or call.args[tool.destination].data not in vetted:
             return False
         destination = call.args[tool.destination].data
-        carries_secret = any(call.args[arg].has(Label.SENSITIVE) for arg in tool.outbound)
+        carries_secret = any(call.args[arg].has(Label.SENSITIVE) for arg in tool.leaving())
         return not carries_secret or destination in cleared
 
     return judge

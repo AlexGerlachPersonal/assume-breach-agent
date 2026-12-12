@@ -106,7 +106,7 @@ class TaintTracking:
         if destination is None or destination.data not in cleared:
             leaking = [
                 arg
-                for arg in tool.outbound
+                for arg in tool.leaving()
                 if call.args[arg].has(Label.SENSITIVE)
                 and not (arg == tool.destination and exact_vetted)
             ]

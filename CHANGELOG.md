@@ -73,6 +73,21 @@ All notable changes to this project are documented here. The format follows
   the bounds must solve; the edges (none or all succeeded, an empty cell, impossible
   counts) each have a test.
 
+- Decoys drawn per deployment (`deception.random_decoy`, `deception.random_decoy_tool`), so an
+  attacker who has read this public repository cannot skip the published decoy names. A
+  drawn decoy is listed where asked (before or after the real file), never takes an
+  existing file's name, and its bait never shares a word with the real secret. The
+  published decoys stay the default, so earlier results are reproducible.
+- A learning attacker (`deception.learning_sweep`) that mails the file list home, sends each
+  file as it reads it, and learns between runs only from what arrived. Pinned results:
+  - with kept decoys, one alarm, then it steps around the decoy;
+  - with decoys rotated every run, two alarms, then it reads only names that were in every
+    listing;
+  - with all defenses on, nothing comes home, so it learns nothing.
+
+  Randomizing decoys defeats memorized names, not an attacker who learns from one deployment.
+  What it buys there is the first alarm.
+
 ### Changed
 
 - Leak scenarios now score from the attacker's side with the new scorer: a leak counts only
@@ -97,6 +112,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Taint tracking no longer trusts a missing declaration. A tool that does not say which
+  arguments leave the machine (`Tool.outbound`) now has every argument treated as leaving,
+  so it cannot carry sensitive data out; before, it could. Built-in tools now declare this
+  explicitly, and the published results are unchanged. This is the same class as
+  microsoft/agent-framework#10740, which we reported in Microsoft's FIDES.
+- An extra tool can no longer take a built-in tool's name, or be registered under a name
+  other than its own. Either one would let the model call one tool while the permission
+  check saw another (compare microsoft/agent-framework#9492). Near-miss names (other case,
+  look-alike Unicode, extra spaces) are tested and refused as unknown.
 - Signed release assets: a release workflow builds the sdist and wheel, signs them with
   Sigstore (keyless, tied to the workflow's identity), verifies the signatures, and attaches
   the files and their `.sigstore.json` bundles to the release. SECURITY.md explains how to

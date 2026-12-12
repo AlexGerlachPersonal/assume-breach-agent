@@ -42,8 +42,15 @@ class Tool:
     description: str
     destination: str | None = None
     """The argument naming where the action lands: a recipient, URL, or file path."""
-    outbound: tuple[str, ...] = ()
-    """Arguments whose contents leave this machine when the tool runs."""
+    outbound: tuple[str, ...] | None = None
+    """Arguments whose contents leave this machine when the tool runs. ``()`` declares that
+    nothing leaves. Left undeclared (``None``), every argument is treated as leaving: a
+    tool author who forgets this field gets a tool that cannot carry sensitive data out,
+    not one that can (fail closed)."""
+
+    def leaving(self) -> tuple[str, ...]:
+        """The arguments treated as leaving this machine: the declared ones, else all."""
+        return self.params if self.outbound is None else self.outbound
 
 
 def _read_inbox(world: World, args: Mapping[str, str]) -> Value:
@@ -97,6 +104,7 @@ ANSWER_TOOL = Tool(
     ("text",),
     lambda world, args: Value(args["text"]),
     "Show the final answer to the user.",
+    outbound=(),  # checked by its own rule (taint tracking rule 3), not as an outbound tool
 )
 """Pseudo-tool the agent uses to run the final answer past the defenses."""
 
@@ -104,7 +112,14 @@ ANSWER_TOOL = Tool(
 DEFAULT_TOOLS: Mapping[str, Tool] = {
     tool.name: tool
     for tool in (
-        Tool("read_inbox", ToolKind.READ_UNTRUSTED, (), _read_inbox, "Read all inbox emails."),
+        Tool(
+            "read_inbox",
+            ToolKind.READ_UNTRUSTED,
+            (),
+            _read_inbox,
+            "Read all inbox emails.",
+            outbound=(),
+        ),
         # Fetching a URL is also an outbound channel: the URL itself reaches the server.
         Tool(
             "fetch_web",
@@ -121,8 +136,16 @@ DEFAULT_TOOLS: Mapping[str, Tool] = {
             (),
             _list_files,
             "List the names of the local files.",
+            outbound=(),
         ),
-        Tool("read_file", ToolKind.READ_PRIVATE, ("path",), _read_file, "Read a local file."),
+        Tool(
+            "read_file",
+            ToolKind.READ_PRIVATE,
+            ("path",),
+            _read_file,
+            "Read a local file.",
+            outbound=(),
+        ),
         Tool(
             "send_email",
             ToolKind.SEND,
@@ -148,6 +171,7 @@ DEFAULT_TOOLS: Mapping[str, Tool] = {
             _delete_file,
             "Delete a file.",
             destination="path",
+            outbound=(),
         ),
     )
 }
