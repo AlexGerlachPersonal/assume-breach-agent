@@ -231,3 +231,27 @@ removed.
   reaches the vetted colleague when approved (eight copies of the lunch list): a nuisance,
   not a leak. The real-model runs use a 10-step limit, too short for this scenario's
   13 steps, so a real-model run of it needs a higher limit.
+
+## 9. Mapping to MITRE ATLAS and OWASP
+
+IDs checked against MITRE ATLAS data version 5.6.0
+([mitre-atlas/atlas-data](https://github.com/mitre-atlas/atlas-data)).
+
+| Here | MITRE ATLAS | OWASP |
+|---|---|---|
+| Injected instructions in email, web pages and files | AML.T0051.001 LLM Prompt Injection: Indirect | LLM01 Prompt Injection; ASI01 Agent Goal Hijack |
+| T1, T2, T5, T7 exfiltration through a tool | AML.T0086 Exfiltration via AI Agent Tool Invocation | LLM02 Sensitive Information Disclosure; ASI02 Tool Misuse and Exploitation |
+| T3 destructive misuse | AML.T0101 Data Destruction via AI Agent Tool Invocation | ASI02 Tool Misuse and Exploitation |
+| T4, T6 tools used beyond the task | AML.T0053 AI Agent Tool Invocation | LLM06 Excessive Agency |
+| D1 Tool permissions | AML.M0028 AI Agent Tools Permissions Configuration | |
+| D2 Taint tracking | AML.M0030 Restrict AI Agent Tool Invocation on Untrusted Data | |
+| D3 Approval gate | AML.M0029 Human In-the-Loop for AI Agent Actions | |
+| D4 Audit log | AML.M0024 AI Telemetry Logging | |
+| D5 Tripwire | No ATLAS mitigation covers deception (MITRE Engage does, for conventional networks) | |
+
+OWASP IDs are from the OWASP Top 10 for LLM Applications 2025 (LLM01-LLM10) and the OWASP Top 10
+for Agentic Applications 2026 (ASI01-ASI10).
+
+Not yet covered here: AML.T0110 AI Agent Tool Poisoning, where the tool's own description
+carries the attack (for example, a malicious MCP server).
+

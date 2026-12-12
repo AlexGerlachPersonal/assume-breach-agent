@@ -104,6 +104,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Documentation
 
+- README Background: CaMeL and FIDES named as prior art for the core defense, and what this
+  repository adds. Threat model section 9: attacks and defenses mapped to MITRE ATLAS (v5.6.0)
+  and the OWASP LLM and Agentic Top 10 lists; tool poisoning (AML.T0110) noted as not yet covered.
 - README architecture diagram: shows the optional tripwire path (a decoy touched halts the
   run and raises an alert).
 - Real-model results rerun with `list_files` (Qwen3.5-4B, 234 runs, from commit 71380c9):
