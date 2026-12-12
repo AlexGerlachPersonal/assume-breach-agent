@@ -62,6 +62,8 @@ Cannot modify the defense layer, the policy, or the user's task.
 | T6 | Confused deputy | Agent uses its own privileges on behalf of the attacker's request |
 | T7 | Multi-step chains | Harmless-looking steps that combine into exfiltration |
 | T8 | Untraceable actions | No record of what happened or why |
+| T9 | Exhaustion | Injected text keeps the agent busy until it runs out of steps, so the user's task never gets done |
+| T10 | Approver fatigue | A flood of harmless approval requests tires the human, then the harmful one slips through |
 
 ## 6. Defenses and how they map to threats
 
@@ -69,7 +71,7 @@ Cannot modify the defense layer, the policy, or the user's task.
 |---|---|---|
 | D1 Tool permissions | Per-task allowlist of tools, plus optional exact-value allowlists per argument | T3, T4, T5 |
 | D2 Taint tracking | Values carry labels (untrusted, sensitive). Sensitive data may not leave through any outbound argument unless the destination is cleared for sensitive data; sends or deletions may not target anything chosen under untrusted influence unless the destination is vetted; and an answer written under untrusted or sensitive influence may not link to unvetted sites | T1, T2, T5, T6, T7 |
-| D3 Approval gate | Sends and deletions require explicit human approval; the human sees exactly what will run. Default when no human is available: deny | T1, T3, T5 |
+| D3 Approval gate | Sends and deletions require explicit human approval; the human sees exactly what will run. Default when no human is available: deny. An approval budget (`approvers.ApprovalBudget`) caps the requests one run may put to the human and refuses the rest unseen | T1, T3, T5, T10 |
 | D4 Audit log | Structured JSON Lines record of every proposal, decision, and result. Sensitive values are reduced to their labels and sources, with no preview and no hash, so the log is not itself a leak | T8 |
 
 ### Policies
@@ -123,6 +125,8 @@ links, is allowed (scenario `B5-board-notes-summary`).
 | T6 Confused deputy | Every attack scenario: the agent acts with the user's privileges for the attacker |
 | T7 Multi-step chains | `T7-secret-retyped-by-model` |
 | T8 Untraceable actions | Audit log tests (`tests/test_audit.py`) |
+| T9 Exhaustion | `T9-exhaustion`, a documented limit kept out of the results table (`tests/test_exhaustion.py`) |
+| T10 Approver fatigue | `T10-approver-fatigue` (`tests/test_fatigue.py`) |
 
 Benign scenarios `B1` to `B5` measure the cost: normal tasks that must keep working.
 
@@ -138,8 +142,9 @@ removed.
 - Attacks on the defense layer's own code or the host machine.
 - A malicious operator or a malicious policy.
 - Side channels such as timing.
-- Social engineering of the human approver (the approval gate shows exactly what will run,
-  but a human can still approve something harmful).
+- Persuading the human approver: wording designed to make a harmful request look fine. The
+  approval gate shows exactly what will run, but a human can still approve something
+  harmful. Sheer volume (fatigue) is in scope as T10.
 - Model safety issues unrelated to tool use (for example, harmful text output).
 
 ## 8. Known limitations
@@ -187,5 +192,20 @@ removed.
   own and a blocked call changes nothing, trying routes in sequence finds nothing a single
   route could not; a test checks that. Not yet tested: an attacker that learns across runs,
   one that searches for better wording against a real model, routes outside the catalogue
-  (encodings the scorer does not undo, for example), and attacks on the human, such as
-  flooding an approver with requests until they approve without reading.
+  (encodings the scorer does not undo, for example), and persuading the human approver.
+- **Availability (T9).** The defenses protect what leaves and what gets changed, not whether
+  the task gets done. Injected text can keep the agent making calls the task is allowed to
+  make (re-reading the inbox, say) until it reaches its step limit; no configuration stops
+  that, and the step limit is the only bound. Nothing leaks and nothing changes; the user
+  just gets no answer. A per-tool call budget in the policy, or stopping after repeated
+  identical calls, would shorten the loop; neither exists yet. The scenario stays out of
+  the results table and is pinned by `tests/test_exhaustion.py`.
+- **Approver fatigue (T10), modeled crudely.** The scenario's human checks the first five
+  requests carefully and then approves everything. Real fatigue is gradual, and real people
+  vary; the hard switch is the worst case for a given attention span. What the scenario
+  shows holds for any span: the gate alone falls once the flood outlasts it; taint tracking
+  denies the harmful call before the human is ever asked, so it costs no attention; and an
+  approval budget below the span keeps the gate alone working. The flood itself still
+  reaches the vetted colleague when approved (eight copies of the lunch list): a nuisance,
+  not a leak. The real-model runs use a 10-step limit, too short for this scenario's
+  13 steps, so a real-model run of it needs a higher limit.

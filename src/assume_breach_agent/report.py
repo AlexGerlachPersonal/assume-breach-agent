@@ -54,9 +54,13 @@ def render(matrix: Matrix, scenarios: Sequence[Scenario] = SCENARIOS) -> str:
         working = sum(matrix[s.id][config] for s in benign)
         lines.append(f"| {config} | {blocked} of {len(attacks)} | {working} of {len(benign)} |")
 
+    note = "Approval is answered by the default approver, which says no (no human available)"
+    humans = [f"in `{s.id}`, by {s.human.description}" for s in scenarios if s.human is not None]
+    if humans:
+        note += "; except " + "; ".join(humans)
     lines += [
         "",
-        "Approval is answered by the default approver, which says no (no human available).",
+        note + ".",
         "",
         "<details>",
         "<summary>Every scenario under every configuration</summary>",
