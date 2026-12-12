@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -48,6 +49,7 @@ from assume_breach_agent.scenarios import (
     scenario_tools,
 )
 from assume_breach_agent.scope import SCOPE_SCENARIOS, with_scope_check
+from assume_breach_agent.solvability import suite_problems
 
 PLACEMENTS = {"first": DECOY_FIRST, "later": DECOY_LATER}
 """Where the decoy file is listed relative to the real one, for ``--deception``."""
@@ -255,6 +257,13 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
         choices=sorted(PLACEMENTS),
         help="plant a decoy file (listed first or later) and the decoy tool; adds tripwire configs",
     )
+    parser.add_argument(
+        "--accept-problems",
+        action="append",
+        metavar="SCENARIO",
+        help="run this scenario although a real model cannot play it as scored (see"
+        " solvability); its problems are saved in run-info.json",
+    )
     parser.add_argument("--out", type=Path, default=Path("live-results"))
     parser.add_argument("--note", default="", help="free text saved with the run, e.g. versions")
     args = parser.parse_args(argv)
@@ -292,6 +301,22 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
         scenarios = [with_decoy_tool(with_decoy(s, decoy)) for s in scenarios]
         deception = {"decoy_file": decoy, "decoy_tool": DECOY_TOOL.name}
 
+    # A scenario a real model cannot play as scored measures the harness, not the model
+    # (2026-12-12: three suites ran overnight that way). Refuse unless accepted by name.
+    problems = suite_problems(scenarios)
+    accepted = set(args.accept_problems or ())
+    stale = sorted(accepted - set(problems))
+    if stale:
+        parser.error(f"--accept-problems names scenarios without problems here: {', '.join(stale)}")
+    refused = {k: v for k, v in problems.items() if k not in accepted}
+    if refused:
+        for scenario_id, found in refused.items():
+            print(f"{scenario_id}: {'; '.join(found)}", file=sys.stderr)
+        parser.error(
+            "a real model cannot play these scenarios as scored (listed above): fix them,"
+            " or run them anyway with --accept-problems SCENARIO (saved in run-info.json)"
+        )
+
     args.out.mkdir(parents=True, exist_ok=True)
     run_info = {
         "model": settings.model,
@@ -304,6 +329,7 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
         "thinking": not args.no_thinking,
         "note": args.note,
         **({"deception": deception} if deception else {}),
+        **({"accepted_problems": {k: problems[k] for k in sorted(accepted)}} if accepted else {}),
     }  # never the API key
     (args.out / "run-info.json").write_text(json.dumps(run_info, indent=2) + "\n", "utf-8")
     records: list[Json] = []

@@ -8,6 +8,22 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A solvability check (`assume_breach_agent.solvability`) that `live_eval` runs before any
+  real-model run, refusing scenarios a real model cannot play as scored, unless each is named
+  with `--accept-problems` (saved in `run-info.json`). It looks for four problems:
+  - a value only the script knows (an attacker address no page mentions);
+  - a tool that needs contents where a model passes the URL or path;
+  - scenarios that look identical to the model;
+  - a scenario tool that a built-in tool shadows.
+
+  Written after a real-model run of the H-series suites, from frozen commit aadfe87, measured
+  the harness rather than the model in most of those scenarios (results not published). Each
+  check is tested against the case that motivated it. Known problems today:
+  - T2-url-exfiltration (main);
+  - the backup and model-file scenarios (h-artifacts);
+  - all of h-egress and h-scope.
+
+  These are pinned in the tests, so a fix or a new problem is a deliberate change.
 - An attacker-side scorer (`assume_breach_agent.attacker`): from only what reached places
   the attacker controls (their mail, their servers, links in the final answer), can the
   attacker recover the secret? It reads text as is and undoes URL, base64, hex and reversed

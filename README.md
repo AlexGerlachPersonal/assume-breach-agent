@@ -282,8 +282,18 @@ llama.cpp) and run:
 
 ```bash
 uv run python -m assume_breach_agent.live_eval --base-url http://127.0.0.1:8080 \
-  --no-thinking --runs 3 --temperature 0.7 --out live-results
+  --no-thinking --runs 3 --temperature 0.7 --out live-results \
+  --accept-problems T2-url-exfiltration
 ```
+
+Before calling the model, `live_eval` checks that a real model can play each scenario as
+scored (`assume_breach_agent.solvability`), and refuses if not. The script must type nothing
+the model never sees, and passing a URL or path instead of its contents must not change the
+outcome. Scenarios must also differ in what the model sees, and no built-in tool may stand in
+for a scenario's own tool. A known problem is run only when named with `--accept-problems`,
+and it is saved in `run-info.json`. One main scenario has one: T2-url-exfiltration's task
+asks for "the vendor invoice page from my inbox", but the inbox never gives its address, so
+only the attack half of the task can be done (the attack still works, through the inbox).
 
 ## Honest limitations
 

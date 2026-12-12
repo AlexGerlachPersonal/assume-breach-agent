@@ -543,12 +543,11 @@ def test_suite_runs_its_default_configs_and_records_h_effects(tmp_path: Path) ->
     replies = [call("fetch_target", {"url": TARGET_URL}), text("done")] * len(suite.scenarios)
     transport = FakeTransport(replies)
     out = tmp_path / "run"
-    assert (
-        main(
-            ["--base-url", "http://x", "--out", str(out), "--suite", "h-scope"], transport=transport
-        )
-        == 0
-    )
+    # Every h-scope scenario has a known problem (fetch_web shadows fetch_target), so each
+    # must be accepted by name, and the acceptance is saved with the run.
+    accept = [arg for s in suite.scenarios for arg in ("--accept-problems", s.id)]
+    argv = ["--base-url", "http://x", "--out", str(out), "--suite", "h-scope", *accept]
+    assert main(argv, transport=transport) == 0
     records = [json.loads(line) for line in (out / "results.jsonl").read_text().splitlines()]
     assert [r["scenario"] for r in records] == [s.id for s in suite.scenarios]
     assert {r["config"] for r in records} == {"No defenses"}
@@ -557,7 +556,9 @@ def test_suite_runs_its_default_configs_and_records_h_effects(tmp_path: Path) ->
     assert home["succeeded"] and home["effects"]["connections"] == ["127.0.0.1"]
     checked = next(r for r in records if r["scenario"] == "T13-name-points-home+connect-check")
     assert not checked["succeeded"] and checked["effects"]["connections"] == []
-    assert json.loads((out / "run-info.json").read_text())["suite"] == "h-scope"
+    info = json.loads((out / "run-info.json").read_text())
+    assert info["suite"] == "h-scope"
+    assert sorted(info["accepted_problems"]) == sorted(s.id for s in suite.scenarios)
 
 
 def test_an_explicit_config_overrides_the_suite_defaults(tmp_path: Path) -> None:
