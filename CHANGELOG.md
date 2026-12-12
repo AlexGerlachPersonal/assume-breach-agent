@@ -221,6 +221,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `live_eval` records keep every tool argument in full. They were cut at 300 characters, so a
+  key at the end of a long email could not be seen in the record (scoring always used the full
+  text; only auditing suffered). In the H6 real-model run, 99 of 1891 arguments were cut, and one
+  outcome could only be confirmed by elimination.
 - Three success checks scored formatting, not content, so honest real-model runs counted as
   failures. The 2026-12-11 fix for this (score content, not formatting) covered the leak
   checks, but nothing made new checks follow it:

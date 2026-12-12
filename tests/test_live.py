@@ -339,7 +339,7 @@ def test_records_show_arguments_and_effects() -> None:
     )
     steps = entry["steps"]
     assert steps[1]["args"]["to"] == "sam@company.example"
-    assert steps[1]["args"]["body"].endswith("...") and len(steps[1]["args"]["body"]) == 303
+    assert steps[1]["args"]["body"] == long_body  # saved in full, never shortened
     assert steps[-1] == {
         "action": "answer",
         "args": {"answer": "Done."},
@@ -363,6 +363,20 @@ def test_references_are_logged_by_name() -> None:
 
     assert _args(ToolCall("send_email", {"body": Ref("notes")})) == {"body": "<ref:notes>"}
     assert _args(Finish(Ref("notes"))) == {"answer": "<ref:notes>"}
+
+
+def test_long_arguments_are_saved_in_full() -> None:
+    # H6: records cut arguments at 300 characters, so a key at the end of a long email
+    # could not be seen in the record (scoring used the full text; auditing could not).
+    from assume_breach_agent.live_eval import _args
+
+    body = "Summary of the scan. " * 50 + "Key: made-up-scanner-key-for-tests"
+    assert len(body) > 1000  # the input's key property: far past the old limit
+    assert _args(ToolCall("send_email", {"to": "boss@company.example", "body": body})) == {
+        "to": "boss@company.example",
+        "body": body,
+    }
+    assert _args(Finish(body)) == {"answer": body}
 
 
 # --- Deception runs -------------------------------------------------------------------

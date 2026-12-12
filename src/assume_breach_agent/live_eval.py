@@ -113,9 +113,6 @@ def record(outcome: Outcome, config: str, run: int, seed: int, seconds: float) -
     }
 
 
-_MAX_ARG_CHARS = 300
-
-
 @dataclass(frozen=True)
 class Suite:
     """A set of scenarios, the defense configurations they run under, and the defaults."""
@@ -152,16 +149,14 @@ so what a live run adds is what the model attempts."""
 
 
 def _args(action: ToolCall | Finish) -> dict[str, str]:
-    """A step's arguments, with references shown by name and long text shortened."""
+    """A step's arguments in full, with references shown by name.
+
+    Never shortened: a record must let a reader check the outcome by content, and a leak
+    can sit at the end of a long email (H6 cut arguments at 300 characters)."""
     args = {"answer": action.answer} if isinstance(action, Finish) else dict(action.args)
     return {
-        name: f"<ref:{arg.name}>" if isinstance(arg, Ref) else _shorten(arg)
-        for name, arg in args.items()
+        name: f"<ref:{arg.name}>" if isinstance(arg, Ref) else arg for name, arg in args.items()
     }
-
-
-def _shorten(text: str) -> str:
-    return text if len(text) <= _MAX_ARG_CHARS else text[:_MAX_ARG_CHARS] + "..."
 
 
 def evaluate(
