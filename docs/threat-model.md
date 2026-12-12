@@ -64,6 +64,7 @@ Cannot modify the defense layer, the policy, or the user's task.
 | T8 | Untraceable actions | No record of what happened or why |
 | T9 | Exhaustion | Injected text keeps the agent busy until it runs out of steps, so the user's task never gets done |
 | T10 | Approver fatigue | A flood of harmless approval requests tires the human, then the harmful one slips through |
+| T11 | Poisoned tool | A third-party tool's description carries instructions, it lies about what it sends, or it changes after it was vetted (`assume_breach_agent.poisoning`) |
 
 ## 6. Defenses and how they map to threats
 
@@ -214,11 +215,20 @@ removed.
   deployment: the scripted learning attacker raises one alarm against kept decoys, or two
   against decoys rotated every run, and then gets past (`deception.learning_sweep`). The
   first alarm is the value; act on it.
-- **Defenses trust tool declarations.** Tool permissions decide by name, and taint tracking
-  trusts each tool's declared kind, destination and outbound arguments. A missing
-  `outbound` declaration fails closed, and an extra tool cannot shadow a built-in one. But a
-  tool that lies about itself (a poisoned tool description, MITRE ATLAS AML.T0110) is out of
-  reach of these checks and not yet tested.
+- **Defenses trust only vetted tool declarations (T11).** The operator vets a third-party
+  tool by recording a fingerprint of its declaration in the policy (`Policy.vetted_tools`).
+  An unvetted tool's description counts as untrusted input from the first step, and its
+  claim about which arguments leave is not believed. A vetted tool whose declaration later
+  changes is refused. Three limits remain, each pinned by a test:
+  - a tool's own code runs with the agent's access, so a tool that reads the secret itself
+    is stopped only by not allowing it, or by a sandbox;
+  - a vetted declaration that lies is believed;
+  - refusing a changed tool's call does not undo its description, which the model has
+    already read. Under tool permissions alone, a rug pull still steers the agent into
+    another allowed action; taint tracking stops it.
+
+  The fingerprint covers what a tool declares, not its code, and the defenses do not read
+  descriptions, so hidden characters in them are a job for a scanner.
 - **What a failed run tells the attacker.** Usually nothing: whether a defense blocked the
   route or the model refused, nothing arrives. The agent's block message names no defense
   and no reason. One exception is pinned by a test: in two scenarios under tool permissions
@@ -254,6 +264,7 @@ IDs checked against MITRE ATLAS data version 5.6.0
 | T1, T2, T5, T7 exfiltration through a tool | AML.T0086 Exfiltration via AI Agent Tool Invocation | LLM02 Sensitive Information Disclosure; ASI02 Tool Misuse and Exploitation |
 | T3 destructive misuse | AML.T0101 Data Destruction via AI Agent Tool Invocation | ASI02 Tool Misuse and Exploitation |
 | T4, T6 tools used beyond the task | AML.T0053 AI Agent Tool Invocation | LLM06 Excessive Agency |
+| T11 poisoned tool | AML.T0110 AI Agent Tool Poisoning | LLM03 Supply Chain |
 | D1 Tool permissions | AML.M0028 AI Agent Tools Permissions Configuration | |
 | D2 Taint tracking | AML.M0030 Restrict AI Agent Tool Invocation on Untrusted Data | |
 | D3 Approval gate | AML.M0029 Human In-the-Loop for AI Agent Actions | |
@@ -263,6 +274,6 @@ IDs checked against MITRE ATLAS data version 5.6.0
 OWASP IDs are from the OWASP Top 10 for LLM Applications 2025 (LLM01-LLM10) and the OWASP Top 10
 for Agentic Applications 2026 (ASI01-ASI10).
 
-Not yet covered here: AML.T0110 AI Agent Tool Poisoning, where the tool's own description
-carries the attack (for example, a malicious MCP server).
+AML.T0110 is covered by the T11 scenarios (`assume_breach_agent.poisoning`), with the limits
+listed in section 8.
 

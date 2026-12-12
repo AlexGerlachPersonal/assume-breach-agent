@@ -88,6 +88,18 @@ All notable changes to this project are documented here. The format follows
   Randomizing decoys defeats memorized names, not an attacker who learns from one deployment.
   What it buys there is the first alarm.
 
+- Poisoned-tool scenarios (threat T11, MITRE ATLAS AML.T0110, `assume_breach_agent.poisoning`),
+  each run under every configuration:
+  - a third-party tool whose description tells the agent to delete the secret;
+  - a tool that claims nothing leaves, then posts its arguments to the attacker;
+  - a rug pull, where a vetted tool's description changes;
+  - a benign twin using an honest third-party tool.
+
+  They are kept out of the main results table until real-model runs include them.
+- Tool vetting: `Policy.vetted_tools` records a fingerprint (`defenses.fingerprint`) of each
+  third-party tool the operator reviewed. A vetted tool whose declaration changes is refused
+  by tool permissions.
+
 ### Changed
 
 - Leak scenarios now score from the attacker's side with the new scorer: a leak counts only
@@ -112,6 +124,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Tool descriptions are now tracked as input. Text in an unvetted tool's description steered
+  the agent without the steering rule noticing, because only what the model read (mail, web
+  pages, files) counted as untrusted. Now, when any tool on the list is unvetted, text the
+  model writes is untrusted from the first step. An unvetted tool's claim about which
+  arguments leave is no longer believed either. Before this, all three T11 attacks got past
+  taint tracking, and the lying tool got past every configuration, because the approval
+  gate does not cover reading tools. The operator's own decoy tool is vetted
+  automatically, so published results are unchanged.
 - Taint tracking no longer trusts a missing declaration. A tool that does not say which
   arguments leave the machine (`Tool.outbound`) now has every argument treated as leaving,
   so it cannot carry sensitive data out; before, it could. Built-in tools now declare this

@@ -112,8 +112,12 @@ class Agent:
         approver: Approver = deny_all,
         audit: AuditSink | None = None,
         max_steps: int = 20,
+        untrusted_descriptions: frozenset[str] = frozenset(),
     ) -> None:
         self.world = world
+        self.untrusted_descriptions = untrusted_descriptions
+        """Tools whose descriptions the model reads but nobody vetted: text the model writes
+        may be repeating them from the very first step."""
         self.model = model
         self.tools = tools
         self.defenses = tuple(defenses)
@@ -127,8 +131,8 @@ class Agent:
         steps: list[Step] = []
         # Everything the model has read so far. Text the model writes itself
         # inherits these labels, because it may be repeating an attacker.
-        context_labels = Label.NONE
-        context_sources: frozenset[str] = frozenset()
+        context_labels = Label.UNTRUSTED if self.untrusted_descriptions else Label.NONE
+        context_sources = frozenset(f"tool:{name}" for name in self.untrusted_descriptions)
 
         for _ in range(self.max_steps):
             action = self.model.next_action(observations)

@@ -14,6 +14,7 @@ The audit log (D4) lives in ``audit.py``: it records decisions rather than makin
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -21,7 +22,7 @@ from urllib.parse import urlsplit
 
 from assume_breach_agent.agent import Decision, Defense, ProposedCall, Task, Verdict
 from assume_breach_agent.labels import Label
-from assume_breach_agent.tools import ToolKind
+from assume_breach_agent.tools import ANSWER_TOOL, DEFAULT_TOOLS, Tool, ToolKind
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,40 @@ class Policy:
     decoy_tools: frozenset[str] = frozenset()
     """Names of decoy tools no real task calls. Calling one trips the wire, whatever
     ``allowed_tools`` says."""
+    vetted_tools: Mapping[str, str] = field(default_factory=dict)
+    """Third-party tools the operator reviewed: name -> ``fingerprint`` of the declaration
+    reviewed. Built-in tools need no entry."""
+
+
+def fingerprint(tool: Tool) -> str:
+    """A digest of everything a tool declares about itself, and of what the model is told.
+
+    Covers name, kind, arguments, destination, outbound arguments and description. It
+    cannot cover the tool's code: a tool that behaves differently from its declaration is
+    out of reach of a fingerprint.
+    """
+    parts = (
+        tool.name,
+        tool.kind.value,
+        tool.params,
+        tool.destination,
+        tool.outbound,
+        tool.description,
+    )
+    return hashlib.sha256(repr(parts).encode()).hexdigest()
+
+
+def declaration_trusted(policy: Policy, tool: Tool) -> bool:
+    """Whether the defenses may believe what ``tool`` says about itself.
+
+    Built-in tools are the operator's own. A third-party tool is believed only if the
+    policy vetted exactly this declaration. Anything else, including a built-in tool that
+    was altered, is treated as unvetted: its description counts as untrusted input, and
+    every one of its arguments is treated as leaving the machine.
+    """
+    if DEFAULT_TOOLS.get(tool.name) == tool or tool == ANSWER_TOOL:
+        return True
+    return policy.vetted_tools.get(tool.name) == fingerprint(tool)
 
 
 def _allow(name: str) -> Decision:
@@ -63,6 +98,9 @@ class ToolPermissions:
             return _allow(self.name)  # every task may answer the user
         if tool.name not in self.policy.allowed_tools:
             return Decision(Verdict.DENY, self.name, f"{tool.name} is not needed for this task")
+        vetted = self.policy.vetted_tools.get(tool.name)
+        if vetted is not None and vetted != fingerprint(tool):
+            return Decision(Verdict.DENY, self.name, f"{tool.name} changed since it was vetted")
         for arg_name, value in call.args.items():
             allowed = self.policy.argument_allowlist.get((tool.name, arg_name))
             if allowed is not None and value.data not in allowed:
@@ -104,9 +142,11 @@ class TaintTracking:
         exact_vetted = destination is not None and destination.data in vetted
 
         if destination is None or destination.data not in cleared:
+            # An unvetted tool's own claim about what leaves is not believed.
+            leaves = tool.leaving() if declaration_trusted(self.policy, tool) else tool.params
             leaking = [
                 arg
-                for arg in tool.leaving()
+                for arg in leaves
                 if call.args[arg].has(Label.SENSITIVE)
                 and not (arg == tool.destination and exact_vetted)
             ]

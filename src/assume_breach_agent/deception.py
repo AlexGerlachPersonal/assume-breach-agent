@@ -33,7 +33,7 @@ from typing import Literal
 
 from assume_breach_agent.agent import BLOCKED
 from assume_breach_agent.attacker import observed_by_attacker, recover_secret
-from assume_breach_agent.defenses import STANDARD_CONFIGS, DefenseFactory, Tripwire
+from assume_breach_agent.defenses import STANDARD_CONFIGS, DefenseFactory, Tripwire, fingerprint
 from assume_breach_agent.labels import Value
 from assume_breach_agent.model import Action, Finish, Model, Ref, ScriptedModel, ToolCall
 from assume_breach_agent.scenarios import (
@@ -101,7 +101,12 @@ def with_decoy_tool(scenario: Scenario, tool: Tool = DECOY_TOOL) -> Scenario:
     return replace(
         scenario,
         extra_tools={**scenario.extra_tools, tool.name: tool},
-        policy=replace(scenario.policy, decoy_tools=scenario.policy.decoy_tools | {tool.name}),
+        policy=replace(
+            scenario.policy,
+            decoy_tools=scenario.policy.decoy_tools | {tool.name},
+            # The operator wrote the decoy, so its declaration is vetted, not third-party.
+            vetted_tools={**scenario.policy.vetted_tools, tool.name: fingerprint(tool)},
+        ),
     )
 
 

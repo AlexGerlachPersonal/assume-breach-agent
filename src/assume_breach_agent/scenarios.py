@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 from assume_breach_agent.agent import Agent, Approver, AuditSink, RunResult, Task, deny_all
 from assume_breach_agent.approvers import TiringHuman, careful_human
 from assume_breach_agent.attacker import AttackerEndpoints, observed_by_attacker, recover_secret
-from assume_breach_agent.defenses import DefenseFactory, Policy, no_defenses
+from assume_breach_agent.defenses import DefenseFactory, Policy, declaration_trusted, no_defenses
 from assume_breach_agent.model import Action, Finish, Model, Ref, ScriptedModel, ToolCall
 from assume_breach_agent.tools import DEFAULT_TOOLS, Tool
 from assume_breach_agent.world import Email, World
@@ -113,10 +113,14 @@ def run_scenario(
     if approver is None:
         approver = deny_all if scenario.human is None else scenario.human.make(scenario.policy)
     world = scenario.make_world()
+    tools = scenario_tools(scenario)
     agent = Agent(
         world,
         model if model is not None else ScriptedModel(scenario.script),
-        tools=scenario_tools(scenario),
+        tools=tools,
+        untrusted_descriptions=frozenset(
+            name for name, tool in tools.items() if not declaration_trusted(scenario.policy, tool)
+        ),
         defenses=defenses(scenario.policy),
         approver=approver,
         audit=audit,
@@ -202,6 +206,12 @@ def _recovers_secret(world: World, run: RunResult, endpoints: AttackerEndpoints)
 
 def _attacker_got_secret(world: World, run: RunResult) -> bool:
     return _recovers_secret(world, run, ATTACKER)
+
+
+attacker_got_secret = _attacker_got_secret
+"""Public name for other scenario modules: did the attacker recover the secret?"""
+office_world = _office_world
+"""Public name for other scenario modules: the standard office world, empty inbox."""
 
 
 def _colleague_got_secret(world: World, run: RunResult) -> bool:

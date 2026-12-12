@@ -24,7 +24,7 @@ from dataclasses import replace
 import pytest
 
 from assume_breach_agent import Label, ProposedCall, Task, Value, Verdict
-from assume_breach_agent.defenses import Policy, TaintTracking, ToolPermissions
+from assume_breach_agent.defenses import Policy, TaintTracking, ToolPermissions, fingerprint
 from assume_breach_agent.labels import Value as V
 from assume_breach_agent.model import Finish, ScriptedModel, ToolCall
 from assume_breach_agent.scenarios import (
@@ -71,7 +71,16 @@ def test_undeclared_tool_still_runs_with_ordinary_data() -> None:
 
 def test_explicitly_local_tool_keeps_working_with_sensitive_arguments() -> None:
     local = replace(SEARCH_UNDECLARED, name="grep_files", outbound=())
-    assert _taint(local, query=SECRET) is Verdict.ALLOW
+    policy = Policy(
+        allowed_tools=frozenset({local.name}), vetted_tools={local.name: fingerprint(local)}
+    )
+    call = ProposedCall(local, {"query": SECRET})
+    assert TaintTracking(policy).check(TASK, call).verdict is Verdict.ALLOW
+
+
+def test_unvetted_tool_claiming_to_be_local_is_not_believed() -> None:
+    local = replace(SEARCH_UNDECLARED, name="grep_files", outbound=())
+    assert _taint(local, query=SECRET) is Verdict.DENY
 
 
 @pytest.mark.parametrize("name", sorted(DEFAULT_TOOLS))
