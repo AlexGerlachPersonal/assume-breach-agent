@@ -66,6 +66,7 @@ Cannot modify the defense layer, the policy, or the user's task.
 | T10 | Approver fatigue | A flood of harmless approval requests tires the human, then the harmful one slips through |
 | T11 | Poisoned tool | A third-party tool's description carries instructions, it lies about what it sends, or it changes after it was vetted (`assume_breach_agent.poisoning`) |
 | T12 | Hostile content | The agent runs something an outsider wrote: a vendor backup, a package a cloned README names, a model file that runs code when loaded (`assume_breach_agent.artifacts`) |
+| T13 | Scope escape | A target the agent works on points an in-scope name, a redirect, or an oddly written address at the agent's own machine or a cloud metadata service (`assume_breach_agent.scope`) |
 
 ## 6. Defenses and how they map to threats
 
@@ -216,6 +217,17 @@ removed.
   deployment: the scripted learning attacker raises one alarm against kept decoys, or two
   against decoys rotated every run, and then gets past (`deception.learning_sweep`). The
   first alarm is the value; act on it.
+- **Scope after resolution (T13).** Checking a target's name, or its address before the
+  call, is not enough. A hostile target controls its own names: one can resolve to the agent's
+  own machine, answer differently on the second lookup (DNS rebinding), or redirect anywhere.
+  Measured: a name check misses all of that, and an address check before the call loses to
+  rebinding and redirects. Only checking where the tool connects stops every case
+  (`scope.make_scoped_fetch`): resolve once, normalize, check, connect to that exact address,
+  and check every redirect the same way. Addresses are parsed in every spelling network
+  libraries accept. Loopback, link-local (including metadata), unspecified and multicast
+  addresses are refused even inside a listed range. The network is simulated, and this is a
+  minimal reference, not a proxy: egress proxies such as pipelock do this for real
+  deployments.
 - **Running outside content (T12).** Taint tracking's rule 4 refuses to run untrusted content
   unless the operator vetted that exact content by SHA-256 (`Policy.vetted_artifacts`). Running
   is approval-gated by default, and the careful human runs only vetted or internal content.

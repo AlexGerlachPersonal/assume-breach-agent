@@ -88,6 +88,22 @@ All notable changes to this project are documented here. The format follows
   Randomizing decoys defeats memorized names, not an attacker who learns from one deployment.
   What it buys there is the first alarm.
 
+- Scope-escape scenarios (threat T13, `assume_breach_agent.scope`), on a simulated network.
+  A hostile target:
+  - points its in-scope name at the agent's own machine;
+  - redirects to the cloud metadata service;
+  - answers in scope when checked, then points at the agent (DNS rebinding);
+  - links to the agent's machine written as a hex address.
+
+  Three checks are compared:
+  - by name: misses all of these;
+  - by address before the call: loses to rebinding and redirects;
+  - where the tool connects (`make_scoped_fetch`: resolve once, check, pin, recheck every
+    redirect): stops every case while the in-scope target still works.
+
+  `parse_address` reads IPv4 and IPv6 in every spelling network libraries accept (decimal,
+  hex, octal, short forms, IPv4-mapped IPv6, zones), with each spelling tested. Kept out of
+  the main results table.
 - Hostile-content scenarios (threat T12, `assume_breach_agent.artifacts`). In each one the
   agent runs something an outsider wrote:
   - a vendor backup with a hidden hook;
