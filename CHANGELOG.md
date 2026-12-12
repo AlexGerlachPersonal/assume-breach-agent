@@ -25,6 +25,14 @@ All notable changes to this project are documented here. The format follows
   shows which defense stops each route. Because defenses judge each call on its own,
   adapting finds nothing a single route could not; a test checks that, and that no route
   gets past taint tracking.
+- Deception (`assume_breach_agent.deception`): `with_decoy` plants a decoy file shaped like
+  the real secret, with fake contents, and tells the policy (`Policy.decoys`, never shown to
+  the model). A new `Tripwire` defense halts the run when any call touches a decoy, using a
+  new `HALT` verdict: the call does not run, nothing after it does, no human is asked, and
+  the reason is logged as the alert. Exploring attackers (`SweepModel`) are caught in every
+  tripwire configuration; a targeted attacker is never caught; one that sends as it reads
+  leaks first when the decoy is listed later. No normal task trips the wire. The README has
+  a generated deception table. Decoys are opt-in; the main results are unchanged.
 - An across-run attacker (`assume_breach_agent.campaign`): one exfiltration route per run, a
   fresh world each time, and a strategy that sees only what reached the attacker (never the
   agent's steps, the defenses' decisions, or whether the model obeyed). The model obeys with

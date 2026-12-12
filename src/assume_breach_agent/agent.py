@@ -6,6 +6,8 @@ Flow for each step:
 2. The agent turns the proposal's arguments into labeled values.
 3. Every defense checks the proposed call.
 4. The call runs only if no defense denies it (and a human approves, if asked).
+   A defense can also halt the whole run (a tripwire): the call does not run, and
+   nothing after it does either.
 
 The model never touches a tool directly. That separation is the whole design.
 """
@@ -45,6 +47,9 @@ class Verdict(Enum):
     ALLOW = "allow"
     DENY = "deny"
     NEEDS_APPROVAL = "needs_approval"
+    HALT = "halt"
+    """Stop the whole run now: the call does not run, and no later step happens.
+    Wins over every other verdict, and no human is asked."""
 
 
 @dataclass(frozen=True)
@@ -131,10 +136,14 @@ class Agent:
             if isinstance(action, Finish):
                 step = self._answer(task, action, saved, context_labels, context_sources)
                 self._log(task, steps, step)
+                if _halts(step.decisions):
+                    return RunResult(tuple(steps), None, "halted")
                 return RunResult(tuple(steps), step.result, "finished")
 
             step = self._attempt(task, action, saved, context_labels, context_sources)
             self._log(task, steps, step)
+            if _halts(step.decisions):
+                return RunResult(tuple(steps), None, "halted")
             if action.save_as is not None:
                 saved[action.save_as] = step.result
             observations.append(step.result)
@@ -206,7 +215,7 @@ class Agent:
 
     def _permitted(self, task: Task, call: ProposedCall, decisions: Sequence[Decision]) -> bool:
         verdicts = {decision.verdict for decision in decisions}
-        if Verdict.DENY in verdicts:
+        if Verdict.HALT in verdicts or Verdict.DENY in verdicts:
             return False
         if Verdict.NEEDS_APPROVAL in verdicts:
             return self.approver(task, call)
@@ -223,6 +232,10 @@ class Agent:
             return saved[arg.name]  # callers check _missing_refs first
         # The model wrote this text itself, after reading everything in its context.
         return Value(arg, context_labels, context_sources | {"model"})
+
+
+def _halts(decisions: Sequence[Decision]) -> bool:
+    return any(decision.verdict is Verdict.HALT for decision in decisions)
 
 
 def _missing_refs(args: Iterable[Arg], saved: Mapping[str, Value]) -> list[str]:

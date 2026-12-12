@@ -50,3 +50,16 @@ def test_the_note_names_who_answers_approvals() -> None:
     plain = report.render(report.run_matrix(without), without)
     assert "(no human available)." in plain
     assert "except" not in plain
+
+
+def test_the_deception_table_has_its_own_markers() -> None:
+    doc = f"{report.DECEPTION_START}\nold\n{report.DECEPTION_END}\n"
+    new = report.update(doc, "new", report.DECEPTION_START, report.DECEPTION_END)
+    assert new == f"{report.DECEPTION_START}\nnew\n{report.DECEPTION_END}\n"
+    assert report.DECEPTION_START in README.read_text(encoding="utf-8")
+
+
+def test_the_deception_table_reports_false_alarms() -> None:
+    table = report.render_deception()
+    assert "False alarms: 0 of 20" in table
+    assert "caught, **secret leaked**" in table  # detection without prevention is shown

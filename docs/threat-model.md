@@ -72,6 +72,7 @@ Cannot modify the defense layer, the policy, or the user's task.
 | D1 Tool permissions | Per-task allowlist of tools, plus optional exact-value allowlists per argument | T3, T4, T5 |
 | D2 Taint tracking | Values carry labels (untrusted, sensitive). Sensitive data may not leave through any outbound argument unless the destination is cleared for sensitive data; sends or deletions may not target anything chosen under untrusted influence unless the destination is vetted; and an answer written under untrusted or sensitive influence may not link to unvetted sites | T1, T2, T5, T6, T7 |
 | D3 Approval gate | Sends and deletions require explicit human approval; the human sees exactly what will run. Default when no human is available: deny. An approval budget (`approvers.ApprovalBudget`) caps the requests one run may put to the human and refuses the rest unseen | T1, T3, T5, T10 |
+| D5 Tripwire (optional) | Decoy files the operator plants (`deception.with_decoy`); touching one (reading, deleting, or naming it in any argument) halts the run before the call runs, and the reason is logged as the alert. Listing files does not trip it | Detection of T1, T2 by an exploring attacker; not prevention |
 | D4 Audit log | Structured JSON Lines record of every proposal, decision, and result. Sensitive values are reduced to their labels and sources, with no preview and no hash, so the log is not itself a leak | T8 |
 
 ### Policies
@@ -198,6 +199,13 @@ removed.
   tested: an attacker that searches for better wording against a real model, routes outside
   the catalogue (encodings the scorer does not undo, for example), and persuading the human
   approver.
+- **Deception detects explorers only (D5).** An attacker that knows the real file's name never
+  touches a decoy. An attacker that sends each file as it reads it has already leaked the
+  secret if the decoy comes later in the listing: detected, not prevented. The scripted
+  attackers always follow the injection, so they trip every wire they reach; real-model
+  detection and false-alarm rates are not measured yet. A decoy's name and contents must look
+  like real data (tests check the name gives nothing away and the contents have the same
+  shape and labels). Decoy tools and canary data that alert when used later are not built yet.
 - **What a failed run tells the attacker.** Usually nothing: whether a defense blocked the
   route or the model refused, nothing arrives. The agent's block message names no defense
   and no reason. One exception is pinned by a test: in two scenarios under tool permissions

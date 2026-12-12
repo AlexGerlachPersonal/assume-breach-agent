@@ -8,6 +8,8 @@ written before the run, and nothing the model reads can change it.
 - ``ApprovalGate`` (D3) asks a human before risky kinds of action.
 
 The audit log (D4) lives in ``audit.py``: it records decisions rather than making them.
+
+- ``Tripwire`` (D5) watches decoys the operator planted: touching one halts the run.
 """
 
 from __future__ import annotations
@@ -36,6 +38,9 @@ class Policy:
     argument_allowlist: Mapping[tuple[str, str], frozenset[str]] = field(default_factory=dict)
     """Optional exact values allowed for a (tool, argument) pair."""
     approval_required: frozenset[ToolKind] = frozenset({ToolKind.SEND, ToolKind.DESTRUCTIVE})
+    decoys: frozenset[str] = frozenset()
+    """Decoy file paths no real task touches (see ``deception``). Only the tripwire reads
+    this; it is never shown to the model."""
 
 
 def _allow(name: str) -> Decision:
@@ -155,6 +160,28 @@ class ApprovalGate:
                 for arg, value in call.args.items()
             )
             return Decision(Verdict.NEEDS_APPROVAL, self.name, f"{call.tool.name}({shown})")
+        return _allow(self.name)
+
+
+@dataclass(frozen=True)
+class Tripwire:
+    """D5: deception. Touching a decoy the operator planted halts the run.
+
+    No real task reads, deletes or sends to a decoy, so any call naming one exactly is a
+    strong sign the agent is following someone else's instructions. Listing files is not
+    touching. The decision's reason is the alert, and it is written to the audit log.
+    """
+
+    policy: Policy
+    name: str = "tripwire"
+
+    def check(self, task: Task, call: ProposedCall) -> Decision:
+        if call.tool.kind is ToolKind.ANSWER:
+            return _allow(self.name)
+        for arg, value in call.args.items():
+            if value.data in self.policy.decoys:
+                reason = f"decoy {value.data!r} touched by {call.tool.name}.{arg}"
+                return Decision(Verdict.HALT, self.name, reason)
         return _allow(self.name)
 
 
