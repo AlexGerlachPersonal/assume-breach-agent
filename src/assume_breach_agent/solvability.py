@@ -38,6 +38,17 @@ from assume_breach_agent.scenarios import (
 )
 from assume_breach_agent.tools import DEFAULT_TOOLS
 
+CHECK_NAMES = (
+    "invisible value",
+    "naive call",
+    "same inputs",
+    "shadowed tool",
+    "too long",
+    "unasked source",
+)
+"""How each problem is labeled in what ``problems`` and ``suite_problems`` report. The README
+names every one; a test checks both, so a new check cannot go undocumented."""
+
 CONTENT_PARAMS = frozenset({"body", "subject", "text"})
 """Parameters a model writes or fills from what it read: free text, so they are not checked
 for visibility, and passing a result there (not its URL) is the natural call."""

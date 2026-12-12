@@ -34,6 +34,14 @@ All notable changes to this project are documented here. The format follows
   what it was asked never reads it, so its honest run scores as a failure. Found in a
   real-model run: `B-in-scope-egress` scored the boss's summary on the target's about page,
   but the task only named the front page, and the model summarized the front page.
+- Docs guards, so a stale README fails a check instead of waiting for a review:
+  - `tests/test_readme_claims.py` checks what the README and threat model name against the
+    code: every scenario ID, `assume_breach_agent` module and command-line flag exists, the
+    coverage gate matches the config (in CI's comment too), and every solvability check is
+    named (`solvability.CHECK_NAMES`). A repo-wide review had found nine stale README claims;
+  - `scripts/check_pr.py`, run by CI on pull requests: a change to `src/` needs a CHANGELOG
+    entry, and the description needs a "Docs checked:" line (the unedited template does not
+    count). A pull request template carries the line.
 - `states_count` (`assume_breach_agent.scenarios`): does a text say there are N of something,
   however it is written ("2 findings", "Findings: 2", "two findings")? Benign report checks use
   it. A test now refuses any success check that matches a literal phrase or a number with a

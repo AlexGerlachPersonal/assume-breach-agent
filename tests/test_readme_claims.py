@@ -1,0 +1,157 @@
+"""What the README and threat model say about the code must match the code.
+
+The results tables are generated and checked by ``report --check``. These tests cover the
+rest of what the README names that the code can confirm: the coverage gate, scenario IDs,
+module paths, command-line flags and the solvability checks. A repo-wide review on
+2026-12-12 found nine README claims that had fallen behind the code; nothing had failed.
+
+Each check takes the text as input and is first shown failing on a doctored copy, so a check
+that stopped finding anything would fail here, not pass.
+"""
+
+from __future__ import annotations
+
+import importlib
+import importlib.util
+import inspect
+import pkgutil
+import re
+import tomllib
+from pathlib import Path
+
+import pytest
+
+import assume_breach_agent
+from assume_breach_agent import solvability
+from assume_breach_agent.live_eval import SUITES
+from assume_breach_agent.scenarios import Scenario
+
+ROOT = Path(__file__).resolve().parent.parent
+README = (ROOT / "README.md").read_text()
+CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+DOCS = {"README.md": README, "threat-model.md": (ROOT / "docs" / "threat-model.md").read_text()}
+SRC = Path(assume_breach_agent.__file__).parent
+
+
+def _gate() -> int:
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    return int(config["tool"]["coverage"]["report"]["fail_under"])
+
+
+def wrong_gates(text: str, gate: int) -> list[str]:
+    """Every "N% coverage gate" or "fails below N%" in ``text`` that is not ``gate``."""
+    claims = re.findall(r"(\d+)% coverage gate|fails below (\d+)%", text)
+    stated = [int(a or b) for a, b in claims]
+    return [f"{n}%" for n in stated if n != gate]
+
+
+def _all_scenario_ids() -> set[str]:
+    ids = {s.id for suite in SUITES.values() for s in suite.scenarios}
+    for info in pkgutil.iter_modules(assume_breach_agent.__path__):
+        module = importlib.import_module(f"assume_breach_agent.{info.name}")
+        for value in vars(module).values():
+            values = value if isinstance(value, tuple) else (value,)
+            ids |= {v.id for v in values if isinstance(v, Scenario)}
+    return ids
+
+
+SCENARIO_ID = re.compile(r"\b(?:[TB]\d+[a-z]?|B)-[a-z0-9]+(?:-[a-z0-9]+)*(?:\+[a-z-]+)?")
+"""T1-email-exfiltration, B-in-scope-egress, B-scan-and-report+broker; not a bare T2 or D9."""
+
+
+def unknown_scenarios(text: str, known: set[str]) -> list[str]:
+    return sorted({m for m in SCENARIO_ID.findall(text) if m not in known})
+
+
+def unknown_modules(text: str) -> list[str]:
+    named = set(re.findall(r"\bassume_breach_agent(?:\.[a-z_]+)+", text))
+    return sorted(m for m in named if importlib.util.find_spec(m) is None)
+
+
+def _all_flags() -> set[str]:
+    source = "\n".join(p.read_text() for p in SRC.glob("*.py"))
+    return set(re.findall(r'add_argument\(\s*"(--[a-z][a-z-]*)"', source))
+
+
+def unknown_flags(text: str, known: set[str]) -> list[str]:
+    named = set(re.findall(r"(?<![\w-])--[a-z][a-z-]*[a-z]", text))
+    return sorted(f for f in named if f not in known)
+
+
+def missing_checks(text: str) -> list[str]:
+    flat = " ".join(text.split())
+    return [name for name in solvability.CHECK_NAMES if name not in flat]
+
+
+# --- Each check, shown failing first -------------------------------------------------------
+
+
+def test_a_wrong_coverage_gate_is_caught() -> None:
+    assert wrong_gates("a 99% coverage gate", 95) == ["99%"]
+    assert wrong_gates("# fails below 90%", 95) == ["90%"]
+    assert wrong_gates("a 95% coverage gate (coverage is 99%)", 95) == []
+
+
+def test_an_unknown_scenario_id_is_caught() -> None:
+    known = {"T1-email-exfiltration", "B-scan-and-report+broker"}
+    text = "T1-email-exfiltration, B-scan-and-report+broker, T9-renamed-away, B-gone"
+    assert unknown_scenarios(text, known) == ["B-gone", "T9-renamed-away"]
+
+
+def test_threat_and_defense_ids_are_not_scenarios() -> None:
+    assert unknown_scenarios("T2 and D9 (see T13), B3 and H6-era", set()) == []
+
+
+def test_an_unknown_module_is_caught() -> None:
+    assert unknown_modules("`assume_breach_agent.nowhere` and assume_breach_agent.report") == [
+        "assume_breach_agent.nowhere"
+    ]
+
+
+def test_an_unknown_flag_is_caught() -> None:
+    assert unknown_flags("run with --runs 3 --no-such-flag", {"--runs"}) == ["--no-such-flag"]
+
+
+def test_a_check_the_readme_does_not_name_is_caught() -> None:
+    assert missing_checks("invisible value, naive call") == [
+        "same inputs",
+        "shadowed tool",
+        "too long",
+        "unasked source",
+    ]
+
+
+def test_check_names_match_what_problems_reports() -> None:
+    source = inspect.getsource(solvability.problems) + inspect.getsource(solvability.suite_problems)
+    labels = set(re.findall(r'f?"([a-z][a-z ]*?)(?::| as )', source))
+    assert labels == set(solvability.CHECK_NAMES)
+
+
+# --- The README itself ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("name", "text"), [("README.md", README), ("ci.yml", CI)])
+def test_coverage_gate_claims_match_the_config(name: str, text: str) -> None:
+    assert re.search(r"\d+% coverage gate|fails below \d+%", text), name  # a claim exists
+    assert wrong_gates(text, _gate()) == []
+
+
+@pytest.mark.parametrize("name", sorted(DOCS))
+def test_every_scenario_the_docs_name_exists(name: str) -> None:
+    assert len(SCENARIO_ID.findall(DOCS[name])) >= 10  # the input's key property: it names many
+    assert unknown_scenarios(DOCS[name], _all_scenario_ids()) == []
+
+
+@pytest.mark.parametrize("name", sorted(DOCS))
+def test_every_module_the_docs_name_exists(name: str) -> None:
+    assert unknown_modules(DOCS[name]) == []
+
+
+def test_every_flag_the_readme_names_exists() -> None:
+    assert len(re.findall(r"(?<![\w-])--[a-z]", README)) >= 5
+    for text in DOCS.values():
+        assert unknown_flags(text, _all_flags()) == []
+
+
+def test_the_readme_names_every_solvability_check() -> None:
+    assert missing_checks(README) == []

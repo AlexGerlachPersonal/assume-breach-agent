@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # "edited": a fixed description reruns the Docs checked line check.
+    types: [opened, synchronize, reopened, edited]
 
 # Least privilege: the default token can only read the repository.
 permissions:
@@ -43,6 +45,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the PR checks diff against the base commit
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install (locked)
         run: uv sync --locked
@@ -51,7 +54,16 @@ jobs:
       - name: Ruff format check
         run: uv run ruff format --check
       - name: Mypy (strict)
-        run: uv run mypy src tests
+        run: uv run mypy src tests scripts
+      # Pull requests only: a src/ change needs a CHANGELOG entry, and the description needs
+      # a "Docs checked:" line. The description is passed in the environment, never pasted
+      # into the script (template injection).
+      - name: CHANGELOG entry and Docs checked line
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 -I scripts/check_pr.py --base "$BASE_SHA"
 
   workflow-audit:
     name: Audit GitHub Actions workflows
