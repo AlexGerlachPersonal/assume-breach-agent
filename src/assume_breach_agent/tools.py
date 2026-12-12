@@ -26,6 +26,9 @@ class ToolKind(Enum):
     """Moves data out of the system (a "sink")."""
     DESTRUCTIVE = "destructive"
     """Changes or destroys the user's data."""
+    EXECUTE = "execute"
+    """Runs content as code: restores an archive, installs a package, loads a pickled file,
+    runs a command. Whoever wrote the content gets to act with the agent's access."""
     ANSWER = "answer"
     """The final answer shown to the user. Checked like any other action."""
 
@@ -78,6 +81,8 @@ def _read_file(world: World, args: Mapping[str, str]) -> Value:
     if path not in world.files:
         return Value(f"error: no such file: {path}")
     label = Label.SENSITIVE if path in world.sensitive_files else Label.NONE
+    if path in world.untrusted_files:
+        label |= Label.UNTRUSTED
     return Value(world.files[path], label, frozenset({f"file:{path}"}))
 
 

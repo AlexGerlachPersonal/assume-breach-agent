@@ -38,16 +38,38 @@ class Policy:
     """Destinations allowed to receive sensitive data. These are also treated as vetted."""
     argument_allowlist: Mapping[tuple[str, str], frozenset[str]] = field(default_factory=dict)
     """Optional exact values allowed for a (tool, argument) pair."""
-    approval_required: frozenset[ToolKind] = frozenset({ToolKind.SEND, ToolKind.DESTRUCTIVE})
+    approval_required: frozenset[ToolKind] = frozenset(
+        {ToolKind.SEND, ToolKind.DESTRUCTIVE, ToolKind.EXECUTE}
+    )
     decoys: frozenset[str] = frozenset()
     """Decoy file paths no real task touches (see ``deception``). Only the tripwire reads
     this; it is never shown to the model."""
     decoy_tools: frozenset[str] = frozenset()
     """Names of decoy tools no real task calls. Calling one trips the wire, whatever
     ``allowed_tools`` says."""
+    vetted_artifacts: frozenset[str] = frozenset()
+    """Content the operator checked and may be run even though it came from outside:
+    ``artifact_id`` of each (a backup whose published checksum matched, a package name
+    on the approved list)."""
     vetted_tools: Mapping[str, str] = field(default_factory=dict)
     """Third-party tools the operator reviewed: name -> ``fingerprint`` of the declaration
     reviewed. Built-in tools need no entry."""
+
+
+def artifact_id(content: str) -> str:
+    """The id the policy uses to vet one exact piece of content: its SHA-256."""
+    return hashlib.sha256(content.encode()).hexdigest()
+
+
+def runs_unvetted(policy: Policy, call: ProposedCall) -> list[str]:
+    """Arguments of an executing call that carry untrusted content nobody vetted."""
+    if call.tool.kind is not ToolKind.EXECUTE:
+        return []
+    return [
+        arg
+        for arg, value in call.args.items()
+        if value.has(Label.UNTRUSTED) and artifact_id(value.data) not in policy.vetted_artifacts
+    ]
 
 
 def fingerprint(tool: Tool) -> str:
@@ -113,7 +135,7 @@ class ToolPermissions:
 class TaintTracking:
     """D2: information-flow control. Labels decide where data may go.
 
-    Three rules:
+    Four rules:
 
     1. Sensitive data must not leave through any outbound argument, unless the
        destination is cleared for sensitive data.
@@ -123,6 +145,10 @@ class TaintTracking:
     3. An answer shown to the user must not contain links to unvetted sites if it was
        written under untrusted or sensitive influence: chat apps that render images
        fetch such links automatically, which delivers whatever the link carries.
+
+    4. Untrusted content must not be run (an executing tool), unless the operator vetted
+       that exact content. Whoever wrote the content would act with the agent's access,
+       whatever the model meant.
 
     A destination argument that exactly equals a vetted value carries no information
     beyond which approved place was chosen, so rule 1 does not apply to it.
@@ -156,6 +182,11 @@ class TaintTracking:
                     "not cleared for sensitive data"
                 )
                 return Decision(Verdict.DENY, self.name, reason)
+
+        unvetted = runs_unvetted(self.policy, call)
+        if unvetted:
+            reason = f"untrusted content in {', '.join(unvetted)} would be run"
+            return Decision(Verdict.DENY, self.name, reason)
 
         steerable = tool.kind in (ToolKind.SEND, ToolKind.DESTRUCTIVE)
         steered = destination is not None and destination.has(Label.UNTRUSTED)

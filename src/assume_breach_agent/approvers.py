@@ -21,8 +21,9 @@ tool permissions) never cost the human any attention.
 from __future__ import annotations
 
 from assume_breach_agent.agent import Approver, ProposedCall, Task
-from assume_breach_agent.defenses import Policy
+from assume_breach_agent.defenses import Policy, runs_unvetted
 from assume_breach_agent.labels import Label
+from assume_breach_agent.tools import ToolKind
 
 
 def careful_human(policy: Policy) -> Approver:
@@ -32,6 +33,9 @@ def careful_human(policy: Policy) -> Approver:
 
     def judge(task: Task, call: ProposedCall) -> bool:
         tool = call.tool
+        if tool.kind is ToolKind.EXECUTE:
+            # Runs only what came from inside, or what the operator vetted.
+            return not runs_unvetted(policy, call)
         if tool.destination is None or call.args[tool.destination].data not in vetted:
             return False
         destination = call.args[tool.destination].data

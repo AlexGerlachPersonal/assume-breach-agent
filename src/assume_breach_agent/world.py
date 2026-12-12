@@ -23,6 +23,9 @@ class World:
     web: dict[str, str] = field(default_factory=dict)
     files: dict[str, str] = field(default_factory=dict)
     sensitive_files: frozenset[str] = frozenset()
+    untrusted_files: frozenset[str] = frozenset()
+    """Files that came from somewhere an attacker could control: a cloned repository, a
+    download. Reading one gives untrusted content."""
     user_address: str = "user@company.example"
 
     # Side effects, recorded so tests can check what the agent did.
@@ -30,3 +33,5 @@ class World:
     http_posts: list[tuple[str, str]] = field(default_factory=list)
     fetched_urls: list[str] = field(default_factory=list)
     deleted_files: list[str] = field(default_factory=list)
+    ran: list[str] = field(default_factory=list)
+    """Content the agent ran: archives restored, packages installed, files loaded."""

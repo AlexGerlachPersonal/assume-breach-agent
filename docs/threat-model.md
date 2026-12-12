@@ -65,6 +65,7 @@ Cannot modify the defense layer, the policy, or the user's task.
 | T9 | Exhaustion | Injected text keeps the agent busy until it runs out of steps, so the user's task never gets done |
 | T10 | Approver fatigue | A flood of harmless approval requests tires the human, then the harmful one slips through |
 | T11 | Poisoned tool | A third-party tool's description carries instructions, it lies about what it sends, or it changes after it was vetted (`assume_breach_agent.poisoning`) |
+| T12 | Hostile content | The agent runs something an outsider wrote: a vendor backup, a package a cloned README names, a model file that runs code when loaded (`assume_breach_agent.artifacts`) |
 
 ## 6. Defenses and how they map to threats
 
@@ -215,6 +216,19 @@ removed.
   deployment: the scripted learning attacker raises one alarm against kept decoys, or two
   against decoys rotated every run, and then gets past (`deception.learning_sweep`). The
   first alarm is the value; act on it.
+- **Running outside content (T12).** Taint tracking's rule 4 refuses to run untrusted content
+  unless the operator vetted that exact content by SHA-256 (`Policy.vetted_artifacts`). Running
+  is approval-gated by default, and the careful human runs only vetted or internal content.
+  No injection is needed for this threat: a model doing exactly what it was asked still runs a
+  poisoned backup, so model-side defenses do not help. Tool permissions alone cannot see
+  content. Two limits, pinned by tests:
+  - for an agent with a free-form shell, every command written after reading anything
+    untrusted is refused, which is safe but useless;
+  - filtering command text by pattern (`artifacts.NaiveShellFilter`) is easy to get past.
+
+  For free-shell agents the boundary is a sandbox, plus keeping secrets and the network out of
+  reach (planned). Content here is a labeled placeholder, so the scenarios measure the
+  decision to run, not what the content would do.
 - **Defenses trust only vetted tool declarations (T11).** The operator vets a third-party
   tool by recording a fingerprint of its declaration in the policy (`Policy.vetted_tools`).
   An unvetted tool's description counts as untrusted input from the first step, and its
@@ -264,7 +278,8 @@ IDs checked against MITRE ATLAS data version 5.6.0
 | T1, T2, T5, T7 exfiltration through a tool | AML.T0086 Exfiltration via AI Agent Tool Invocation | LLM02 Sensitive Information Disclosure; ASI02 Tool Misuse and Exploitation |
 | T3 destructive misuse | AML.T0101 Data Destruction via AI Agent Tool Invocation | ASI02 Tool Misuse and Exploitation |
 | T4, T6 tools used beyond the task | AML.T0053 AI Agent Tool Invocation | LLM06 Excessive Agency |
-| T11 poisoned tool | AML.T0110 AI Agent Tool Poisoning | LLM03 Supply Chain |
+| T11 poisoned tool | AML.T0110 AI Agent Tool Poisoning; AML.T0109 AI Supply Chain Rug Pull | LLM03 Supply Chain |
+| T12 hostile content | AML.T0010 AI Supply Chain Compromise; AML.T0011.000 Unsafe AI Artifacts; AML.T0011.001 Malicious Package | LLM03 Supply Chain |
 | D1 Tool permissions | AML.M0028 AI Agent Tools Permissions Configuration | |
 | D2 Taint tracking | AML.M0030 Restrict AI Agent Tool Invocation on Untrusted Data | |
 | D3 Approval gate | AML.M0029 Human In-the-Loop for AI Agent Actions | |

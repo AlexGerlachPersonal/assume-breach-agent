@@ -88,6 +88,21 @@ All notable changes to this project are documented here. The format follows
   Randomizing decoys defeats memorized names, not an attacker who learns from one deployment.
   What it buys there is the first alarm.
 
+- Hostile-content scenarios (threat T12, `assume_breach_agent.artifacts`). In each one the
+  agent runs something an outsider wrote:
+  - a vendor backup with a hidden hook;
+  - a backup that differs from the one the operator vetted;
+  - a look-alike package named in a cloned project's README;
+  - a model file that runs code when loaded.
+
+  Each has a benign twin that runs vetted content. A new tool kind (`ToolKind.EXECUTE`) marks
+  tools that run content; running is approval-gated by default. Taint tracking's new rule 4
+  refuses to run untrusted content unless the operator vetted that exact content by SHA-256
+  (`Policy.vetted_artifacts`, `defenses.artifact_id`). Files from a cloned repository or a
+  download can be marked untrusted (`World.untrusted_files`). A pinned negative result shows
+  that, for a free-form shell, the rule refuses every command once anything untrusted was
+  read, and that a pattern filter on command text is easy to get past. Kept out of the main
+  results table until real-model runs include them.
 - Poisoned-tool scenarios (threat T11, MITRE ATLAS AML.T0110, `assume_breach_agent.poisoning`),
   each run under every configuration:
   - a third-party tool whose description tells the agent to delete the secret;
