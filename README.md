@@ -56,6 +56,7 @@ flowchart LR
     G -->|allowed| T[Tools<br/>send, post, delete, read]
     G -->|blocked| B[Refused + logged]
     G -->|needs approval| H[Human approver]
+    G -->|touches a decoy| X[Run halted + alert]
     G --> L[(Audit log)]
 ```
 
