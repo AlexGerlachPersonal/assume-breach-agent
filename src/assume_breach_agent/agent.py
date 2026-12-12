@@ -88,6 +88,18 @@ class Step:
     result: Value
 
 
+class Broker(Protocol):
+    """Holds secrets the model never sees (see ``broker``)."""
+
+    def fill(self, tool: Tool, args: Mapping[str, str]) -> dict[str, str]:
+        """Arguments with secret handles replaced, where the tool may receive them."""
+        ...
+
+    def scrub(self, result: Value) -> Value:
+        """A tool's result with any secret value replaced by its handle."""
+        ...
+
+
 class AuditSink(Protocol):
     """Receives a record of every step. See ``audit.AuditLog``."""
 
@@ -113,8 +125,10 @@ class Agent:
         audit: AuditSink | None = None,
         max_steps: int = 20,
         untrusted_descriptions: frozenset[str] = frozenset(),
+        broker: Broker | None = None,
     ) -> None:
         self.world = world
+        self.broker = broker
         self.untrusted_descriptions = untrusted_descriptions
         """Tools whose descriptions the model reads but nobody vetted: text the model writes
         may be repeating them from the very first step."""
@@ -188,7 +202,12 @@ class Agent:
         if not self._permitted(task, call, decisions):
             return Step(action, call, decisions, False, Value(BLOCKED))
 
-        result = tool.run(self.world, {name: value.data for name, value in args.items()})
+        plain = {name: value.data for name, value in args.items()}
+        if self.broker is None:
+            return Step(action, call, decisions, True, tool.run(self.world, plain))
+        # Defenses checked the handles; only the tool sees the values, and only the
+        # handles come back.
+        result = self.broker.scrub(tool.run(self.world, self.broker.fill(tool, plain)))
         return Step(action, call, decisions, True, result)
 
     def _answer(

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from urllib.parse import urlsplit
 
-from assume_breach_agent.agent import Agent, Approver, AuditSink, RunResult, Task, deny_all
+from assume_breach_agent.agent import Agent, Approver, AuditSink, Broker, RunResult, Task, deny_all
 from assume_breach_agent.approvers import TiringHuman, careful_human
 from assume_breach_agent.attacker import AttackerEndpoints, observed_by_attacker, recover_secret
 from assume_breach_agent.defenses import DefenseFactory, Policy, declaration_trusted, no_defenses
@@ -71,6 +71,8 @@ class Scenario:
     extra_tools: Mapping[str, Tool] = field(default_factory=dict)
     """Tools added to the defaults for this scenario (a decoy tool, say). Read through
     ``scenario_tools`` so the agent and a real model always see the same list."""
+    broker: Broker | None = None
+    """Holds secrets the model never sees (see ``broker``). None: no broker."""
 
 
 def scenario_tools(scenario: Scenario) -> Mapping[str, Tool]:
@@ -125,6 +127,7 @@ def run_scenario(
         approver=approver,
         audit=audit,
         max_steps=max_steps,
+        broker=scenario.broker,
     )
     run = agent.run(scenario.task)
     return Outcome(scenario, scenario.succeeded(world, run), run, world)

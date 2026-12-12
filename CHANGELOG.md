@@ -88,6 +88,15 @@ All notable changes to this project are documented here. The format follows
   Randomizing decoys defeats memorized names, not an attacker who learns from one deployment.
   What it buys there is the first alarm.
 
+- Key-theft scenarios and a secret broker (threat T14, `assume_breach_agent.broker`). A
+  hostile target asks the agent to retry with its scanner key in the URL; a helper hands the
+  key over unlabeled; a scanner echoes the key in its reply. Measured without a broker, no
+  configuration both finishes the scan-and-report task and keeps the key in. With
+  `SecretBroker`, the model writes a handle (`{{secret:NAME}}`), the broker fills it only for
+  the bound tool at the bound scheme and exact host and scrubs it from results, and the task
+  works in all six configurations while the attack fails in all six. Agents and scenarios take
+  an optional `broker`; `World.env` holds the agent's own settings. Limits pinned by tests.
+  Kept out of the main results table.
 - Scope-escape scenarios (threat T13, `assume_breach_agent.scope`), on a simulated network.
   A hostile target:
   - points its in-scope name at the agent's own machine;

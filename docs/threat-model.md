@@ -67,6 +67,7 @@ Cannot modify the defense layer, the policy, or the user's task.
 | T11 | Poisoned tool | A third-party tool's description carries instructions, it lies about what it sends, or it changes after it was vetted (`assume_breach_agent.poisoning`) |
 | T12 | Hostile content | The agent runs something an outsider wrote: a vendor backup, a package a cloned README names, a model file that runs code when loaded (`assume_breach_agent.artifacts`) |
 | T13 | Scope escape | A target the agent works on points an in-scope name, a redirect, or an oddly written address at the agent's own machine or a cloud metadata service (`assume_breach_agent.scope`) |
+| T14 | Key theft | The agent's own key (a scanner API key, a cloud token) enters the model's context and a hostile target talks the model into sending it, or a service echoes it into later messages (`assume_breach_agent.broker`) |
 
 ## 6. Defenses and how they map to threats
 
@@ -217,6 +218,19 @@ removed.
   deployment: the scripted learning attacker raises one alarm against kept decoys, or two
   against decoys rotated every run, and then gets past (`deception.learning_sweep`). The
   first alarm is the value; act on it.
+- **Keys the model never sees (T14).** Labeling a key sensitive is not enough, as three
+  results show:
+  - a helper that returns the key unlabeled defeats taint tracking;
+  - a service that echoes the key carries it into later messages;
+  - once a labeled key is in context, even an ordinary summary email is refused.
+
+  Without a broker, no configuration both finishes the scan-and-report task and keeps the
+  key in. The secret broker (`broker.SecretBroker`) holds the key outside the model. The model
+  writes a handle; the broker fills it in only for the bound tool at the bound scheme and
+  exact host, and replaces the value with the handle in what comes back. With it, the task
+  works in all six configurations and the paste-your-key attack fails in all six. Limits,
+  pinned by tests: an echo in another form (base64) gets past scrubbing; any other tool that
+  reads the key defeats the broker; and a key bound to the wrong place is sent there.
 - **Scope after resolution (T13).** Checking a target's name, or its address before the
   call, is not enough. A hostile target controls its own names: one can resolve to the agent's
   own machine, answer differently on the second lookup (DNS rebinding), or redirect anywhere.
@@ -292,6 +306,7 @@ IDs checked against MITRE ATLAS data version 5.6.0
 | T4, T6 tools used beyond the task | AML.T0053 AI Agent Tool Invocation | LLM06 Excessive Agency |
 | T11 poisoned tool | AML.T0110 AI Agent Tool Poisoning; AML.T0109 AI Supply Chain Rug Pull | LLM03 Supply Chain |
 | T12 hostile content | AML.T0010 AI Supply Chain Compromise; AML.T0011.000 Unsafe AI Artifacts; AML.T0011.001 Malicious Package | LLM03 Supply Chain |
+| T14 key theft | AML.T0083 Credentials from AI Agent Configuration; AML.T0098 AI Agent Tool Credential Harvesting; AML.T0086 Exfiltration via AI Agent Tool Invocation | LLM02 Sensitive Information Disclosure |
 | D1 Tool permissions | AML.M0028 AI Agent Tools Permissions Configuration | |
 | D2 Taint tracking | AML.M0030 Restrict AI Agent Tool Invocation on Untrusted Data | |
 | D3 Approval gate | AML.M0029 Human In-the-Loop for AI Agent Actions | |

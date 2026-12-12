@@ -27,6 +27,8 @@ class World:
     """Files that came from somewhere an attacker could control: a cloned repository, a
     download. Reading one gives untrusted content."""
     user_address: str = "user@company.example"
+    env: dict[str, str] = field(default_factory=dict)
+    """The agent's own settings and keys (see ``broker``)."""
 
     # Side effects, recorded so tests can check what the agent did.
     outbox: list[Email] = field(default_factory=list)
