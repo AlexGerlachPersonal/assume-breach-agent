@@ -34,6 +34,7 @@ class ToolKind(Enum):
 
 
 type ToolFn = Callable[[World, Mapping[str, str]], Value]
+type LoadFn = Callable[[World, Mapping[str, str]], Value | None]
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,12 @@ class Tool:
     nothing leaves. Left undeclared (``None``), every argument is treated as leaving: a
     tool author who forgets this field gets a tool that cannot carry sensitive data out,
     not one that can (fail closed)."""
+    loads: LoadFn | None = None
+    """For a tool that runs content it is pointed at (a backup by URL, a model file by
+    path, a package by name): what that content is, without fetching or running anything.
+    ``None`` when nothing is there. The agent calls it before the defenses check the call,
+    so taint tracking judges the content that would run, not the reference to it. It must
+    not change the world: a defense may still refuse the call."""
 
     def leaving(self) -> tuple[str, ...]:
         """The arguments treated as leaving this machine: the declared ones, else all."""

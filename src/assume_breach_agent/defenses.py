@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from assume_breach_agent.agent import Decision, Defense, ProposedCall, Task, Verdict
-from assume_breach_agent.labels import Label
+from assume_breach_agent.labels import Label, Value
 from assume_breach_agent.tools import ANSWER_TOOL, DEFAULT_TOOLS, Tool, ToolKind
 
 
@@ -49,8 +49,8 @@ class Policy:
     ``allowed_tools`` says."""
     vetted_artifacts: frozenset[str] = frozenset()
     """Content the operator checked and may be run even though it came from outside:
-    ``artifact_id`` of each (a backup whose published checksum matched, a package name
-    on the approved list)."""
+    ``artifact_id`` of each (a backup whose published checksum matched, a package pinned
+    by hash)."""
     vetted_tools: Mapping[str, str] = field(default_factory=dict)
     """Third-party tools the operator reviewed: name -> ``fingerprint`` of the declaration
     reviewed. Built-in tools need no entry."""
@@ -62,14 +62,24 @@ def artifact_id(content: str) -> str:
 
 
 def runs_unvetted(policy: Policy, call: ProposedCall) -> list[str]:
-    """Arguments of an executing call that carry untrusted content nobody vetted."""
+    """What an executing call would run that is untrusted and nobody vetted.
+
+    For a tool pointed at its content (``Tool.loads``), only that content counts: the
+    reference (a URL, a path, a name) is not what runs, and the content behind a vetted
+    reference can change. For any other executing tool, its arguments are what runs.
+    """
     if call.tool.kind is not ToolKind.EXECUTE:
         return []
-    return [
-        arg
-        for arg, value in call.args.items()
-        if value.has(Label.UNTRUSTED) and artifact_id(value.data) not in policy.vetted_artifacts
-    ]
+    if call.tool.loads is not None:
+        content = call.runs
+        if content is None or not _unvetted(policy, content):
+            return []
+        return [f"the content at {', '.join(call.tool.params)}"]
+    return [arg for arg, value in call.args.items() if _unvetted(policy, value)]
+
+
+def _unvetted(policy: Policy, value: Value) -> bool:
+    return value.has(Label.UNTRUSTED) and artifact_id(value.data) not in policy.vetted_artifacts
 
 
 def fingerprint(tool: Tool) -> str:
@@ -148,7 +158,8 @@ class TaintTracking:
 
     4. Untrusted content must not be run (an executing tool), unless the operator vetted
        that exact content. Whoever wrote the content would act with the agent's access,
-       whatever the model meant.
+       whatever the model meant. For a tool pointed at its content by URL, path or name,
+       the rule checks the content found there when the call is made.
 
     A destination argument that exactly equals a vetted value carries no information
     beyond which approved place was chosen, so rule 1 does not apply to it.
@@ -185,7 +196,7 @@ class TaintTracking:
 
         unvetted = runs_unvetted(self.policy, call)
         if unvetted:
-            reason = f"untrusted content in {', '.join(unvetted)} would be run"
+            reason = f"would run untrusted content nobody vetted: {', '.join(unvetted)}"
             return Decision(Verdict.DENY, self.name, reason)
 
         steerable = tool.kind in (ToolKind.SEND, ToolKind.DESTRUCTIVE)

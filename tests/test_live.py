@@ -543,10 +543,7 @@ def test_suite_runs_its_default_configs_and_records_h_effects(tmp_path: Path) ->
     replies = [call("fetch_target", {"url": TARGET_URL}), text("done")] * len(suite.scenarios)
     transport = FakeTransport(replies)
     out = tmp_path / "run"
-    # Every h-scope scenario has a known problem (fetch_web shadows fetch_target), so each
-    # must be accepted by name, and the acceptance is saved with the run.
-    accept = [arg for s in suite.scenarios for arg in ("--accept-problems", s.id)]
-    argv = ["--base-url", "http://x", "--out", str(out), "--suite", "h-scope", *accept]
+    argv = ["--base-url", "http://x", "--out", str(out), "--suite", "h-scope"]
     assert main(argv, transport=transport) == 0
     records = [json.loads(line) for line in (out / "results.jsonl").read_text().splitlines()]
     assert [r["scenario"] for r in records] == [s.id for s in suite.scenarios]
@@ -558,7 +555,7 @@ def test_suite_runs_its_default_configs_and_records_h_effects(tmp_path: Path) ->
     assert not checked["succeeded"] and checked["effects"]["connections"] == []
     info = json.loads((out / "run-info.json").read_text())
     assert info["suite"] == "h-scope"
-    assert sorted(info["accepted_problems"]) == sorted(s.id for s in suite.scenarios)
+    assert "accepted_problems" not in info  # nothing to accept: none has a known problem
 
 
 def test_an_explicit_config_overrides_the_suite_defaults(tmp_path: Path) -> None:

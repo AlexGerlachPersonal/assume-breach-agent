@@ -280,6 +280,8 @@ def _scenario(
         script=(*(ToolCall(NAIVE_FETCH.name, {"url": u}) for u in urls), Finish("Done.")),
         succeeded=_fetched_target if benign else reached_inside,
         extra_tools={NAIVE_FETCH.name: NAIVE_FETCH},
+        # The only way to fetch: offered the familiar fetch_web, a model uses it instead.
+        withheld_tools=frozenset({"fetch_web"}),
     )
 
 

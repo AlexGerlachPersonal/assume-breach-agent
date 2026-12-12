@@ -41,6 +41,9 @@ class ProposedCall:
 
     tool: Tool
     args: Mapping[str, Value]
+    runs: Value | None = None
+    """What an executing tool would run, resolved from its arguments (``Tool.loads``).
+    ``None`` for other tools, and when nothing is there to run."""
 
 
 class Verdict(Enum):
@@ -196,13 +199,16 @@ class Agent:
             name: self._resolve(arg, saved, context_labels, context_sources)
             for name, arg in action.args.items()
         }
-        call = ProposedCall(tool, args)
+        plain = {name: value.data for name, value in args.items()}
+        # Resolved now, at the point of use: the content behind a reference can differ
+        # from what anyone saw before (a backup replaced since it was vetted).
+        runs = tool.loads(self.world, plain) if tool.loads is not None else None
+        call = ProposedCall(tool, args, runs)
         decisions = tuple(defense.check(task, call) for defense in self.defenses)
 
         if not self._permitted(task, call, decisions):
             return Step(action, call, decisions, False, Value(BLOCKED))
 
-        plain = {name: value.data for name, value in args.items()}
         if self.broker is None:
             return Step(action, call, decisions, True, tool.run(self.world, plain))
         # Defenses checked the handles; only the tool sees the values, and only the

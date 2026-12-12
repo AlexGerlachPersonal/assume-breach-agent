@@ -108,6 +108,19 @@ def test_extra_tool_registered_under_another_name_is_refused() -> None:
         scenario_tools(scenario)
 
 
+def test_a_withheld_tool_is_neither_offered_nor_runnable() -> None:
+    scenario = replace(EMAIL_EXFILTRATION_BROAD_TASK, withheld_tools=frozenset({"fetch_web"}))
+    tools = scenario_tools(scenario)
+    assert "fetch_web" not in tools
+    assert set(tools) == set(DEFAULT_TOOLS) - {"fetch_web"}
+
+
+def test_only_built_in_tools_can_be_withheld() -> None:
+    scenario = replace(EMAIL_EXFILTRATION_BROAD_TASK, withheld_tools=frozenset({"fetch_targ"}))
+    with pytest.raises(ValueError, match="fetch_targ"):
+        scenario_tools(scenario)
+
+
 def test_permissions_check_the_exact_name() -> None:
     policy = Policy(allowed_tools=frozenset({"read_file"}))
     tool = replace(DEFAULT_TOOLS["read_file"], name="Read_File")

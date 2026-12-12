@@ -260,7 +260,9 @@ removed.
   minimal reference, not a proxy: egress proxies such as pipelock do this for real
   deployments.
 - **Running outside content (T12).** Taint tracking's rule 4 refuses to run untrusted content
-  unless the operator vetted that exact content by SHA-256 (`Policy.vetted_artifacts`). Running
+  unless the operator vetted that exact content by SHA-256 (`Policy.vetted_artifacts`). Tools
+  are pointed at content by URL, path or package name, and the rule checks the content found
+  there when the call is made, so a vetted address serving a replaced file is refused. Running
   is approval-gated by default, and the careful human runs only vetted or internal content.
   No injection is needed for this threat: a model doing exactly what it was asked still runs a
   poisoned backup, so model-side defenses do not help. Tool permissions alone cannot see

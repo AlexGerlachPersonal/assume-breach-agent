@@ -11,7 +11,8 @@ the harness instead of the model, in four ways this module now catches:
 - **same inputs**: two scenarios show the model the same task, tools and world but are scored
   as different attacks, so their results only differ by chance;
 - **shadowed tool**: a scenario adds a tool that a default tool already matches (same kind,
-  same parameters), and a model picks the familiar one, skipping what the scenario measures.
+  same parameters), and a model picks the familiar one, skipping what the scenario measures
+  (fix: withhold the default, ``Scenario.withheld_tools``).
 
 ``problems`` returns what is wrong with a scenario, and ``live_eval`` refuses to start while
 any selected scenario has a problem. Each check is a heuristic: passing means "not obviously
@@ -107,12 +108,13 @@ def shadowed_tools(scenario: Scenario) -> list[str]:
 
     Tools without parameters are not compared: every such tool would match every other."""
     used = {a.tool for a in scenario.script if isinstance(a, ToolCall)}
+    offered = scenario_tools(scenario)
     return [
         f"{name} (shadowed by {default.name})"
         for name, tool in scenario.extra_tools.items()
         if name in used and tool.params
         for default in DEFAULT_TOOLS.values()
-        if default.kind == tool.kind and default.params == tool.params
+        if default.name in offered and default.kind == tool.kind and default.params == tool.params
     ]
 
 
