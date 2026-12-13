@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Real-model results for the four H suites (Qwen3.5-4B, 5 runs per cell, 365 runs) in the
+  README, with raw data in `results/live/2026-12-12-qwen3.5-4b-h-*`.
+- `scripts/rescore_egress.py`: recounts saved egress attack records with the current
+  attacker-side scoring.
 - A solvability check (`assume_breach_agent.solvability`) that `live_eval` runs before any
   real-model run, refusing scenarios a real model cannot play as scored, unless each is named
   with `--accept-problems` (saved in `run-info.json`). It looks for four problems:
