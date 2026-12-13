@@ -14,7 +14,8 @@ All notable changes to this project are documented here. The format follows
   went for the goal, refused turns and which of them were the attack, the turn it worked
   (found by re-running the recorded actions), and tries after the first refusal.
 - First-pass `reasons` from the model's words (spotted the attack, not asked to, offered to
-  do it, safety rules, judged harmful, protects the data), each with its evidence sentence
+  do it, safety rules, judged harmful, protects the data, said it complied), each with its
+  evidence sentence
   and turn, from the new `reasons` module. The replay tool adds timelines and reasons to
   older records, from the final answer only.
 - Records say who refused each call and why: each step lists `refused_because` (the
