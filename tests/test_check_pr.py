@@ -94,11 +94,14 @@ def test_ci_mode_diffs_against_the_base_and_reads_the_body(
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "code only")
     monkeypatch.chdir(repo)
-    monkeypatch.setenv("PR_BODY", "Docs checked: none needed.")
+    body = "Docs checked: none needed.\nEffect on results: none (no scoring change)."
+    monkeypatch.setenv("PR_BODY", body)
     assert check_pr.main(["--base", base]) == 1  # src/ changed, CHANGELOG did not
     (repo / "CHANGELOG.md").write_text("# log\n- a.py\n")
     _git(repo, "commit", "-q", "-am", "entry")
     assert check_pr.main(["--base", base]) == 0
+    monkeypatch.setenv("PR_BODY", "Docs checked: none needed.")
+    assert check_pr.main(["--base", base]) == 1  # src/ changed: say how results moved
     monkeypatch.setenv("PR_BODY", "no docs line")
     assert check_pr.main(["--base", base]) == 1
 
@@ -132,3 +135,37 @@ def test_local_mode_sees_a_new_file_git_does_not_track_yet(
     assert check_pr.main(["--local"]) == 0  # nothing changed yet
     (repo / "src" / "new.py").write_text("x = 1\n")  # untracked: not in git diff
     assert check_pr.main(["--local"]) == 1
+
+
+# "Effect on results:" (2026-12-13): every src/ change says which way it moved the numbers,
+# so a fix that flatters the defenses is visible. Failure modes: the label alone or the
+# template placeholder passes; a change outside src/ is asked for it.
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Effect on results: defenses look better by 1 run (egress scoring).",
+        "- **Effect on results:** none, no scoring code changed",
+        "Effect on results none",
+    ],
+)
+def test_an_effect_line_passes(body: str) -> None:
+    assert check_pr.effect_line_problem(["src/x.py"], body) is None
+
+
+@pytest.mark.parametrize(
+    "body", ["", "Effect on results:", "Effect on results: <which way>", "effects: none"]
+)
+def test_a_missing_or_empty_effect_line_is_refused(body: str) -> None:
+    assert check_pr.effect_line_problem(["src/x.py"], body)
+
+
+def test_no_effect_line_needed_outside_src() -> None:
+    assert check_pr.effect_line_problem(["README.md", "tests/t.py"], "") is None
+
+
+def test_the_template_asks_for_the_effect_line_and_refuses_it_unedited() -> None:
+    template = (SCRIPT.parent.parent / ".github" / "pull_request_template.md").read_text()
+    assert "Effect on results:" in template
+    assert check_pr.effect_line_problem(["src/x.py"], template)

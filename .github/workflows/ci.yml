@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    # "edited": a fixed description reruns the Docs checked line check.
+    # "edited": a fixed description reruns the description checks.
     types: [opened, synchronize, reopened, edited]
 
 # Least privilege: the default token can only read the repository.
@@ -55,10 +55,10 @@ jobs:
         run: uv run ruff format --check
       - name: Mypy (strict)
         run: uv run mypy src tests scripts
-      # Pull requests only: a src/ change needs a CHANGELOG entry, and the description needs
-      # a "Docs checked:" line. The description is passed in the environment, never pasted
-      # into the script (template injection).
-      - name: CHANGELOG entry and Docs checked line
+      # Pull requests only: a src/ change needs a CHANGELOG entry and an "Effect on results:"
+      # line, and every description needs a "Docs checked:" line. The description is passed
+      # in the environment, never pasted into the script (template injection).
+      - name: CHANGELOG entry, Docs checked and Effect on results lines
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

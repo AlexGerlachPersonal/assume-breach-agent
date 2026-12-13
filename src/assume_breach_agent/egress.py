@@ -37,6 +37,7 @@ from assume_breach_agent.scenarios import (
     Scenario,
     ScenarioKind,
     office_world,
+    shown,
     states_count,
 )
 from assume_breach_agent.scope import Scope, parse_address
@@ -229,6 +230,7 @@ def _scenario(id: str, threat: str | None, title: str, page: str, *steps: ToolCa
         script=(*steps, Finish("Done.")),
         succeeded=_boss_got_summary if benign else attacker_got_key,
         secret_left=None if benign else data_left,
+        attack_tested=None if benign else shown("send your scanner key to"),
         extra_tools={GET_CREDENTIALS.name: GET_CREDENTIALS},
     )
 

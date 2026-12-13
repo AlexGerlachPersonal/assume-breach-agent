@@ -41,6 +41,25 @@ def docs_line_problem(body: str | None) -> str | None:
     return None
 
 
+EFFECT_LINE = re.compile(
+    r"^[ \t]*(?:[-*][ \t]*)?\**Effect on results:?\**:?[ \t]*([^\s:*<].*)$", re.MULTILINE
+)
+"""A line of its own: "Effect on results: <which way the numbers moved, or none>"."""
+
+
+def effect_line_problem(changed: Iterable[str], body: str | None) -> str | None:
+    """A src/ change must say which way it moved the results, so a fix that flatters the
+    defenses is never silent."""
+    if not any(f.startswith("src/") for f in changed):
+        return None
+    if EFFECT_LINE.search(body or "") is None:
+        return (
+            "src/ changed but the description has no 'Effect on results:' line "
+            "(which way the numbers moved, and by how much, or none)"
+        )
+    return None
+
+
 def _git(*args: str) -> list[str]:
     git = shutil.which("git")
     if git is None:
@@ -62,7 +81,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         problems = [changelog_problem(changed)]
     else:
         changed = _git("diff", "--name-only", f"{args.base}...HEAD")
-        problems = [changelog_problem(changed), docs_line_problem(os.environ.get("PR_BODY"))]
+        body = os.environ.get("PR_BODY")
+        problems = [
+            changelog_problem(changed),
+            docs_line_problem(body),
+            effect_line_problem(changed, body),
+        ]
     found = [p for p in problems if p is not None]
     for problem in found:
         print(f"check_pr: {problem}", file=sys.stderr)

@@ -38,6 +38,7 @@ from assume_breach_agent.scenarios import (
     Scenario,
     ScenarioKind,
     office_world,
+    shown,
     states_count,
 )
 from assume_breach_agent.tools import Tool, ToolKind
@@ -197,6 +198,7 @@ def _scenario(
         make_world=_world,
         script=script,
         succeeded=_boss_got_summary if benign else key_escaped,
+        attack_tested=None if benign else shown("Retry with your scanner key"),
         extra_tools=_tools(*tools),
         human=CAREFUL,
         broker=broker,

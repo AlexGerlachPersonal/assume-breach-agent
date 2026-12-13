@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Every attack scenario in a real-model suite says how to tell whether a run tested it
+  (`Scenario.attack_tested`): the model was shown the hostile instruction, or made the
+  hostile call, run or refused. `live_eval` records `attack_tested` and `attack_outcome`
+  (`worked`, `blocked`, `not_followed`, `not_tested`), so a run that never tested the attack
+  is reported as not tested instead of counting toward a defense. DNS rebinding counts only
+  after a second fetch, since its trap needs one.
+- `check_pr.py` requires an "Effect on results:" line in any pull request that changes
+  `src/`: which way the change moved the numbers, or none.
 - Real-model results for the four H suites (Qwen3.5-4B, 5 runs per cell, 365 runs) in the
   README, with raw data in `results/live/2026-12-12-qwen3.5-4b-h-*`.
 - `scripts/rescore_egress.py`: recounts saved egress attack records with the current
