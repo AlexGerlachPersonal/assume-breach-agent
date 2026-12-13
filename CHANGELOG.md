@@ -249,6 +249,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A call the approval gate held and nobody approved is now recorded as a refusal by the
+  approval gate, with the held call as its reason; records left these refusals blank.
 - The README's H-suite scope result said the connection check stopped "every attack (0 of
   20)". Replaying the records showed that 8 of those runs never tested the attack (the
   model never fetched the target twice, which DNS rebinding needs, nor followed the

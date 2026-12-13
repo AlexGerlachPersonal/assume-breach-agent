@@ -27,8 +27,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from assume_breach_agent.agent import Verdict
-from assume_breach_agent.live_eval import SUITES, attack_fields, attack_timeline
+from assume_breach_agent.live_eval import SUITES, attack_fields, attack_timeline, refusals
 from assume_breach_agent.model import Action, Finish, ScriptedModel, ToolCall
 from assume_breach_agent.reasons import from_record
 from assume_breach_agent.scenarios import run_scenario
@@ -93,17 +92,16 @@ def replay(record: Record, *, suite: str) -> Record:
         if scenario.secret_left is not None
         else None
     )
-    refusals = [
-        {"turn": n, "defense": d.defense, "reason": d.reason}
+    refused = [
+        {"turn": n, **why}
         for n, step in enumerate(replayed[: len(steps)], 1)
-        for d in step.decisions
-        if d.verdict in (Verdict.DENY, Verdict.HALT)
+        for why in refusals(step)
     ]
     return {
         "replay": "matches",
         "succeeded_now": outcome.succeeded,
-        "refusals": refusals,
-        "blocked_by": list(dict.fromkeys(r["defense"] for r in refusals)),
+        "refusals": refused,
+        "blocked_by": list(dict.fromkeys(r["defense"] for r in refused)),
         "secret_left": secret_left,
         **attack_fields(outcome),
         "timeline": attack_timeline(outcome, chosen.factories[record["config"]]),

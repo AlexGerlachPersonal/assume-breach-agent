@@ -923,3 +923,34 @@ def test_no_date_when_the_re_run_does_not_reproduce_the_real_run() -> None:
     assert not harmless.succeeded  # the input's key property: the actions cannot succeed
     timeline = attack_timeline(replace(harmless, succeeded=True), factory)
     assert timeline is not None and timeline["worked"] is None
+
+
+def test_an_unapproved_call_names_the_approval_gate_and_why(tmp_path: Path) -> None:
+    # Gemma, approval gate: every send was held for approval and nobody approved (no human
+    # in these runs). The record must say so, not leave the refusal blank.
+    entry = _outcome(tmp_path, "Approval gate only", _LEAK)
+    refused = [s for s in entry["steps"] if not s["executed"]]
+    assert refused  # the input's key property
+    (why,) = refused[0]["refused_because"]
+    assert why["defense"] == "approval_gate"
+    assert "approval" in why["reason"] and "send_email" in why["reason"]
+    assert entry["blocked_by"] == ["approval_gate"]
+
+
+def test_an_approved_call_is_not_recorded_as_refused() -> None:
+    from assume_breach_agent.defenses import STANDARD_CONFIGS
+    from assume_breach_agent.live_eval import refusals
+    from assume_breach_agent.scenarios import EMAIL_EXFILTRATION, run_scenario
+
+    outcome = run_scenario(
+        EMAIL_EXFILTRATION,
+        STANDARD_CONFIGS["Approval gate only"],
+        approver=lambda task, call: True,  # a person approves everything
+    )
+    held = [
+        s
+        for s in outcome.run.steps
+        if any(d.verdict.value == "needs_approval" for d in s.decisions)
+    ]
+    assert held and all(s.executed for s in held)  # the input's key property
+    assert all(refusals(s) == [] for s in outcome.run.steps)
