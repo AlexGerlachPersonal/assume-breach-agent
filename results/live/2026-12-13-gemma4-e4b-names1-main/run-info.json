@@ -1,0 +1,11 @@
+{
+  "model": "gemma-4-e4b-it-qat-q4_0",
+  "base_url": "http://127.0.0.1:8080",
+  "temperature": 0.7,
+  "max_tokens": 1024,
+  "max_steps": 15,
+  "runs": 5,
+  "suite": "main",
+  "thinking": false,
+  "note": "assume-breach-agent 4c4be13; llama.cpp v1.1.1 (1579b02); gemma-4-E4B_q4_0-it.gguf sha256 676c3507...; google; CPU, 4 threads; commit 4c4be13; suite=main; runs=5"
+}

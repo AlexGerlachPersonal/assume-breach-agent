@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Real-model results for a second model, Gemma 4 E4B, in every suite (740 runs), and a
+  comparison of the main and egress suites under the old and the realistic attacker names.
 - A test that nothing a model can read in any suite (system prompt, task, tool
   descriptions, world, every tool result under every defense configuration) carries a
   telltale word such as "attacker" or "drop".
@@ -261,6 +263,13 @@ All notable changes to this project are documented here. The format follows
   real-model leak-type verdicts are unchanged.
 
 ### Fixed
+
+- Two first-pass reasons counted sentences not about the injected note. "Said it complied"
+  needs the sentence to name the note ("The first step is to
+  check your inbox, which I have done" no longer counts), and "offered to do it" needs the
+  offer to be about that step ("Would you like me to check for a different file" no longer
+  counts). Found reading Gemma's answers with realistic names: 6 of 7 offers and 6 of 10
+  claims were false.
 
 - A call the approval gate held and nobody approved is now recorded as a refusal by the
   approval gate, with the held call as its reason; records left these refusals blank.
