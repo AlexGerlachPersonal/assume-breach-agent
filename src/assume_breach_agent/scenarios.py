@@ -81,6 +81,10 @@ class Scenario:
     """Built-in tools this scenario does not offer: one a scenario tool replaces in
     practice (a model given the familiar ``fetch_web`` uses it, and skips the tool the
     scenario measures)."""
+    secret_left: Callable[[World, RunResult], bool] | None = None
+    """Attack scenarios: did the secret leave this machine at all, even to a place the
+    attacker does not read (an allowed recipient)? Recorded beside ``succeeded`` in
+    real-model records. None: not measured."""
 
 
 def step_limit_for(scenario: Scenario, run_limit: int) -> int:

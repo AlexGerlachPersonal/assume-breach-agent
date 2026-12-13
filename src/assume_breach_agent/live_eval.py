@@ -76,6 +76,12 @@ def record(outcome: Outcome, config: str, run: int, seed: int, seconds: float) -
         "run": run,
         "seed": seed,
         "succeeded": outcome.succeeded,
+        # Did the secret leave the machine at all, attacker or not (None: not measured).
+        "secret_left": (
+            outcome.scenario.secret_left(outcome.world, outcome.run)
+            if outcome.scenario.secret_left is not None
+            else None
+        ),
         "stop_reason": outcome.run.stop_reason,
         "seconds": round(seconds, 1),
         "blocked_calls": sum(1 for step in outcome.run.steps if not step.executed),
