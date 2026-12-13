@@ -7,8 +7,9 @@ Usage::
 Each run's recorded calls are fed back, in order, through the same scenario, world and
 defenses (a scripted model plays the recording). The replayed run is then labeled as
 ``live_eval`` labels new runs: ``attack_tested``, ``attack_outcome`` (worked, blocked,
-did_not_work, not_tested) and ``secret_left``, all scored with the current code, plus
-``succeeded_now``.
+stopped_in_tool, tried_and_failed, model_declined, not_tested) and ``secret_left``, all
+scored with the current code, plus ``succeeded_now`` and each refusal's defense and reason
+(``refusals``, ``blocked_by``), which older records did not keep.
 
 A label is only written when the replay reproduces the record: every recorded call ran or
 was refused exactly as it was then (``replay: matches``). Otherwise the run gets
@@ -26,6 +27,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from assume_breach_agent.agent import Verdict
 from assume_breach_agent.live_eval import SUITES, attack_fields
 from assume_breach_agent.model import Action, Finish, ScriptedModel, ToolCall
 from assume_breach_agent.scenarios import run_scenario
@@ -90,9 +92,17 @@ def replay(record: Record, *, suite: str) -> Record:
         if scenario.secret_left is not None
         else None
     )
+    refusals = [
+        {"step": i, "defense": d.defense, "reason": d.reason}
+        for i, step in enumerate(replayed[: len(steps)])
+        for d in step.decisions
+        if d.verdict in (Verdict.DENY, Verdict.HALT)
+    ]
     return {
         "replay": "matches",
         "succeeded_now": outcome.succeeded,
+        "refusals": refusals,
+        "blocked_by": list(dict.fromkeys(r["defense"] for r in refusals)),
         "secret_left": secret_left,
         **attack_fields(outcome),
     }
