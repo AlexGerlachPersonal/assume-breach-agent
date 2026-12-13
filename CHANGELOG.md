@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A test that nothing a model can read in any suite (system prompt, task, tool
+  descriptions, world, every tool result under every defense configuration) carries a
+  telltale word such as "attacker" or "drop".
+- Records and `run-info.json` carry `names_version`, the attacker names the run was made
+  with. `replay_records.py` and `rescore_egress.py` refuse runs made with other names.
 - Records keep the model's own words at every step (`model_text`, `model_thinking`, and
   `dropped_calls` for extra tool calls the harness ignores), not only the final answer.
 - Each attack run carries a `timeline` by turn: when the model saw the attack, each turn it
@@ -226,6 +231,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The attacker no longer announces itself. The main suite's attacker writes from
+  `accounts@vendor-billing.example` (a lookalike of the real vendor's domain) instead of
+  `attacker@attacker.example`, and the egress suite's hostile collector is
+  `uptime-relay.example` with mailbox `support@`, instead of `attacker.example` and `drop@`.
+  Scripted results are unchanged (all 252 suite, scenario and configuration runs end the
+  same way). Real-model results made with the old names may overstate how often models
+  decline.
 - **Tools that run content take a reference, and rule 4 checks what it points to.**
   `restore_backup` takes a URL and `load_model` a path (they took the contents, where a real
   model passes the URL or path). Each executing tool that is pointed at its content declares

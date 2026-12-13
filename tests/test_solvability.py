@@ -124,7 +124,7 @@ def test_naive_call_catches_a_tool_that_takes_contents_instead_of_a_url() -> Non
 
 def test_visibility_catches_an_attacker_address_only_the_script_knows() -> None:
     flawed = _with_page(UNLABELED_LEAK, TARGET_URL, _SHARED_PAGE)
-    assert any("attacker.example/log" in v for v in invisible_values(flawed))
+    assert any("uptime-relay.example/log" in v for v in invisible_values(flawed))
 
 
 def test_visibility_catches_an_invoice_address_the_inbox_never_gave() -> None:

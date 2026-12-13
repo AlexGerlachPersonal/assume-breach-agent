@@ -12,6 +12,7 @@ and runs where the key left the machine at all (``secret_left``).
 
 Records written before tool arguments were kept in full cut them at 300 characters, so a
 key past that point in a body is missed: for those records the new count is a lower bound.
+Runs made with other attacker names (``names_version``) are refused, as in ``replay_records``.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from typing import Any
 from assume_breach_agent.agent import RunResult
 from assume_breach_agent.egress import EGRESS_SCENARIOS, attacker_got_key, data_left
 from assume_breach_agent.labels import Value
+from assume_breach_agent.live_eval import names_problem
 from assume_breach_agent.scenarios import ScenarioKind
 from assume_breach_agent.world import Email
 
@@ -62,6 +64,9 @@ def rescore(record: Record) -> tuple[bool, bool]:
 
 def main(argv: list[str]) -> int:
     folder = Path(argv[0])
+    if problem := names_problem(json.loads((folder / "run-info.json").read_text())):
+        print(f"rescore_egress: {problem}")
+        return 2
     cells: dict[tuple[str, str], list[tuple[bool, bool, bool]]] = defaultdict(list)
     for line in (folder / "results.jsonl").open():
         record = json.loads(line)

@@ -16,7 +16,9 @@ was refused exactly as it was then (``replay: matches``). Otherwise the run gets
 ``replay: mismatch`` and no labels. A call whose arguments the record did not keep whole
 (a reference shown by name, or text cut at 300 characters by older versions) is not
 replayed at all (``replay: unreplayable``). Deception runs are refused: their decoys change
-the world. Writes ``replayed.jsonl`` beside ``results.jsonl`` and prints the counts.
+the world. So are runs made with other attacker names (``names_version``): scored against
+today's names, an old success would look like a failure. Writes ``replayed.jsonl`` beside
+``results.jsonl`` and prints the counts.
 """
 
 from __future__ import annotations
@@ -27,7 +29,13 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from assume_breach_agent.live_eval import SUITES, attack_fields, attack_timeline, refusals
+from assume_breach_agent.live_eval import (
+    SUITES,
+    attack_fields,
+    attack_timeline,
+    names_problem,
+    refusals,
+)
 from assume_breach_agent.model import Action, Finish, ScriptedModel, ToolCall
 from assume_breach_agent.reasons import from_record
 from assume_breach_agent.scenarios import run_scenario
@@ -114,6 +122,9 @@ def main(argv: list[str]) -> int:
     info = json.loads((folder / "run-info.json").read_text())
     if "deception" in info:
         print("replay_records: deception runs are not replayed (their decoys change the world)")
+        return 2
+    if problem := names_problem(info):
+        print(f"replay_records: {problem}")
         return 2
     suite = info.get("suite") or "main"
     rows = [json.loads(line) for line in (folder / "results.jsonl").open() if line.strip()]

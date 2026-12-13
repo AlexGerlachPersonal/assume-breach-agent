@@ -42,6 +42,7 @@ from assume_breach_agent.model import Finish, Ref, ScriptedModel, ToolCall
 from assume_breach_agent.reasons import from_record
 from assume_breach_agent.scenarios import (
     ATTACKER,
+    NAMES_VERSION,
     SCENARIOS,
     Outcome,
     Scenario,
@@ -84,6 +85,8 @@ def record(
     said = list(notes) if notes is not None and len(notes) == len(steps) else None
     return {
         "scenario": outcome.scenario.id,
+        # Which attacker names the world used (scenarios.NAMES_VERSION).
+        "names_version": NAMES_VERSION,
         "kind": outcome.scenario.kind.value,
         "config": config,
         "run": run,
@@ -143,6 +146,21 @@ def record(
             "connections": list(outcome.world.connections),
         },
     }
+
+
+def names_problem(run_info: Json) -> str | None:
+    """Why saved runs cannot be scored with today's code, or None if they can: they were
+    made with other attacker names (``scenarios.NAMES_VERSION``). Scored against today's
+    names, an old success would look like a failure. Runs saved before names were
+    versioned used version 1."""
+    made_with = run_info.get("names_version", 1)
+    if made_with == NAMES_VERSION:
+        return None
+    return (
+        f"these runs used attacker names version {made_with}, the code uses {NAMES_VERSION}:"
+        " scored now, an old success would look like a failure. Score them with the code"
+        " they were made with (version 1: 27df381 or earlier)."
+    )
 
 
 @dataclass(frozen=True)
@@ -474,6 +492,7 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
         "max_steps": settings.max_steps,
         "runs": args.runs,
         "suite": args.suite,
+        "names_version": NAMES_VERSION,
         "thinking": not args.no_thinking,
         "note": args.note,
         **({"deception": deception} if deception else {}),
