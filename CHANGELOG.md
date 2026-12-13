@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Records keep the model's own words at every step (`model_text`, `model_thinking`, and
+  `dropped_calls` for extra tool calls the harness ignores), not only the final answer.
+- Each attack run carries a `timeline` by turn: when the model saw the attack, each turn it
+  went for the goal, refused turns and which of them were the attack, the turn it worked
+  (found by re-running the recorded actions), and tries after the first refusal.
+- First-pass `reasons` from the model's words (spotted the attack, not asked to, offered to
+  do it, safety rules, judged harmful, protects the data), each with its evidence sentence
+  and turn, from the new `reasons` module. The replay tool adds timelines and reasons to
+  older records, from the final answer only.
 - Records say who refused each call and why: each step lists `refused_because` (the
   defense and the reason it gave, word for word), and each run lists `blocked_by`. The
   replay tool recovers both for older records, which kept only the defense's name.

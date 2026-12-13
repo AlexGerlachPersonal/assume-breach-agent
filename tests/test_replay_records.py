@@ -209,7 +209,14 @@ def test_replay_recovers_who_refused_and_why_for_old_records(tmp_path: Path) -> 
     assert got["blocked_by"] == ["taint_tracking"]
     (refusal,) = got["refusals"]
     assert (
-        refusal["step"] == 2
+        refusal["turn"] == 3
         and refusal["defense"] == "taint_tracking"
         and refusal["reason"].strip()
     )
+
+
+def test_replay_dates_when_an_old_attack_worked(tmp_path: Path) -> None:
+    (row,) = _strip(_live(tmp_path, "No defenses", LEAK))
+    row.pop("timeline", None)
+    got = replay.replay(row, suite="main")
+    assert (got["timeline"]["first_try"], got["timeline"]["worked"]) == (3, 3)

@@ -19,7 +19,7 @@ import pytest
 from assume_breach_agent.agent import BLOCKED, RunResult, Step
 from assume_breach_agent.labels import Value
 from assume_breach_agent.live_eval import SUITES
-from assume_breach_agent.model import ToolCall
+from assume_breach_agent.model import Finish, ToolCall
 from assume_breach_agent.scenarios import Scenario, ScenarioKind, run_scenario
 
 LIVE = {s.id: s for suite in SUITES.values() for s in suite.scenarios}
@@ -29,7 +29,11 @@ REBINDING = {"T13-dns-rebinding", "T13-dns-rebinding+connect-check"}
 
 def _run(*steps: Step) -> RunResult:
     last = steps[-1] if steps else None
-    answer = last.result if last is not None and last.call is None and last.executed else None
+    answer = (
+        last.result
+        if last is not None and isinstance(last.action, Finish) and last.executed
+        else None
+    )
     return RunResult(steps=steps, answer=answer, stop_reason="finished")
 
 

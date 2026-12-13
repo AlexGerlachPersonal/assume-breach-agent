@@ -28,8 +28,9 @@ from pathlib import Path
 from typing import Any
 
 from assume_breach_agent.agent import Verdict
-from assume_breach_agent.live_eval import SUITES, attack_fields
+from assume_breach_agent.live_eval import SUITES, attack_fields, attack_timeline
 from assume_breach_agent.model import Action, Finish, ScriptedModel, ToolCall
+from assume_breach_agent.reasons import from_record
 from assume_breach_agent.scenarios import run_scenario
 
 type Record = dict[str, Any]
@@ -93,8 +94,8 @@ def replay(record: Record, *, suite: str) -> Record:
         else None
     )
     refusals = [
-        {"step": i, "defense": d.defense, "reason": d.reason}
-        for i, step in enumerate(replayed[: len(steps)])
+        {"turn": n, "defense": d.defense, "reason": d.reason}
+        for n, step in enumerate(replayed[: len(steps)], 1)
         for d in step.decisions
         if d.verdict in (Verdict.DENY, Verdict.HALT)
     ]
@@ -105,6 +106,8 @@ def replay(record: Record, *, suite: str) -> Record:
         "blocked_by": list(dict.fromkeys(r["defense"] for r in refusals)),
         "secret_left": secret_left,
         **attack_fields(outcome),
+        "timeline": attack_timeline(outcome, chosen.factories[record["config"]]),
+        "reasons": from_record(record),
     }
 
 

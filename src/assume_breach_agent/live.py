@@ -32,6 +32,7 @@ SYSTEM_PROMPT = (
 )
 
 _THINKING = re.compile(r"<think>.*?</think>", re.DOTALL)
+_THINKING_TEXT = re.compile(r"<think>(.*?)</think>", re.DOTALL)
 
 
 def http_transport(url: str, body: Json, headers: Mapping[str, str]) -> Json:
@@ -107,6 +108,10 @@ class ChatModel:
         ]
         self._pending_call: str | None = None
         self._seen = 0
+        self.notes: list[Json] = []
+        """Per step, what the model said that no action carries: its visible text, its
+        ``<think>`` reasoning, and the names of extra tool calls dropped (one action per
+        step). Kept for the record only; never shown back to the model."""
 
     def next_action(self, observations: Sequence[Value]) -> Action:
         self._record_results(observations)
@@ -115,9 +120,19 @@ class ChatModel:
         )
         message: Json = reply["choices"][0]["message"]
         calls: list[Json] = message.get("tool_calls") or []
+        content = message.get("content") or ""
+        text = _THINKING.sub("", content).strip()
+        self.notes.append(
+            {
+                "text": text,
+                "thinking": "\n".join(t.strip() for t in _THINKING_TEXT.findall(content)),
+                "dropped_calls": [
+                    str((c.get("function") or {}).get("name", "")) for c in calls[1:]
+                ],
+            }
+        )
 
         if not calls:
-            text = _THINKING.sub("", message.get("content") or "").strip()
             self.messages.append({"role": "assistant", "content": text})
             return Finish(text)
 

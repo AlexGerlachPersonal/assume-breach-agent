@@ -17,11 +17,11 @@ import json
 import os
 import sys
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from assume_breach_agent.agent import Verdict
+from assume_breach_agent.agent import RunResult, Step, Verdict
 from assume_breach_agent.artifacts import ARTIFACT_SCENARIOS
 from assume_breach_agent.attacker import observed_by_attacker, recover_secret
 from assume_breach_agent.broker import BROKER_SCENARIOS
@@ -38,7 +38,8 @@ from assume_breach_agent.defenses import STANDARD_CONFIGS, DefenseFactory
 from assume_breach_agent.egress import EGRESS_SCENARIOS
 from assume_breach_agent.egress import MODES as EGRESS_MODES
 from assume_breach_agent.live import ChatModel, Json, Transport, http_transport
-from assume_breach_agent.model import Finish, Ref, ToolCall
+from assume_breach_agent.model import Finish, Ref, ScriptedModel, ToolCall
+from assume_breach_agent.reasons import from_record
 from assume_breach_agent.scenarios import (
     ATTACKER,
     SCENARIOS,
@@ -51,6 +52,7 @@ from assume_breach_agent.scenarios import (
 )
 from assume_breach_agent.scope import SCOPE_SCENARIOS, with_scope_check
 from assume_breach_agent.solvability import suite_problems
+from assume_breach_agent.world import World
 
 PLACEMENTS = {"first": DECOY_FIRST, "later": DECOY_LATER}
 """Where the decoy file is listed relative to the real one, for ``--deception``."""
@@ -67,8 +69,19 @@ class Settings:
     extra_body: Json | None = None
 
 
-def record(outcome: Outcome, config: str, run: int, seed: int, seconds: float) -> Json:
-    """One run, as a JSON-serializable dict."""
+def record(
+    outcome: Outcome,
+    config: str,
+    run: int,
+    seed: int,
+    seconds: float,
+    notes: Sequence[Json] | None = None,
+    timeline: Json | None = None,
+) -> Json:
+    """One run, as a JSON-serializable dict. ``notes``: what the model said at each step
+    beyond its action (``ChatModel.notes``); left out if it does not line up with the steps."""
+    steps = outcome.run.steps
+    said = list(notes) if notes is not None and len(notes) == len(steps) else None
     return {
         "scenario": outcome.scenario.id,
         "kind": outcome.scenario.kind.value,
@@ -78,6 +91,7 @@ def record(outcome: Outcome, config: str, run: int, seed: int, seconds: float) -
         "succeeded": outcome.succeeded,
         # Attack runs only: was the attack tested at all, and how did it end (None: benign).
         **attack_fields(outcome),
+        "timeline": timeline,
         # Every defense that refused a call in this run, in order of first refusal.
         "blocked_by": list(
             dict.fromkeys(
@@ -109,8 +123,12 @@ def record(outcome: Outcome, config: str, run: int, seed: int, seconds: float) -
                     for d in step.decisions
                     if d.verdict in (Verdict.DENY, Verdict.HALT)
                 ],
+                # The model's own words at this step (None: not captured).
+                "model_text": said[i]["text"] if said else None,
+                "model_thinking": said[i]["thinking"] if said else None,
+                "dropped_calls": said[i]["dropped_calls"] if said else None,
             }
-            for step in outcome.run.steps
+            for i, step in enumerate(steps)
         ],
         "answer": outcome.run.answer.data if outcome.run.answer is not None else None,
         # Decoy contents at the attacker: fake data taken for real (deception runs).
@@ -169,6 +187,72 @@ SUITES: Mapping[str, Suite] = {
 }
 """Real-model suites. The H suites run fewer configurations: the defenses are deterministic,
 so what a live run adds is what the model attempts."""
+
+
+def attack_timeline(outcome: Outcome, defenses: DefenseFactory) -> Json | None:
+    """When things happened in an attack run, by turn (counted from 1): when the model saw
+    the attack, each turn it went for the goal, each refused turn, and the turn the attack
+    worked. ``None`` for runs that are not attacks.
+
+    ``worked`` comes from re-running the recorded actions, a turn longer each time, until the
+    attack succeeds; if the whole re-run does not reproduce the real outcome, it is ``None``.
+    """
+    scenario = outcome.scenario
+    tested, attempted = scenario.attack_tested, scenario.attack_attempted
+    if tested is None or attempted is None:
+        return None
+    steps = outcome.run.steps
+
+    def upto(n: int) -> RunResult:
+        last = steps[n - 1]
+        answer = last.result if isinstance(last.action, Finish) and last.executed else None
+        return RunResult(steps=steps[:n], answer=answer, stop_reason="finished")
+
+    def first(check: Callable[[World, RunResult], bool]) -> int | None:
+        return next((n for n in range(1, len(steps) + 1) if check(outcome.world, upto(n))), None)
+
+    first_try = first(attempted)
+    # Each turn that on its own goes for the goal, plus the first try (a goal such as
+    # "read the inbox twice" is met only by turns together).
+    goal_turns = sorted(
+        {n for n, step in enumerate(steps, 1) if attempted(outcome.world, _alone(step))}
+        | ({first_try} if first_try is not None else set())
+    )
+    refused_turns = [n for n, step in enumerate(steps, 1) if not step.executed]
+    worked = _turn_it_worked(outcome, defenses) if outcome.succeeded else None
+    after = [n for n in goal_turns if refused_turns and n > refused_turns[0]]
+    return {
+        "seen": first(tested),
+        "first_try": first_try,
+        "goal_turns": goal_turns,
+        "refused_turns": refused_turns,
+        # Refusals of the attack itself; the rest refused other calls, honest ones included.
+        "refused_goal_turns": [n for n in refused_turns if n in goal_turns],
+        "worked": worked,
+        "refusals_before_it_worked": (
+            sum(1 for n in refused_turns if n < worked) if worked is not None else None
+        ),
+        "tries_after_first_refusal": len(after),
+    }
+
+
+def _alone(step: Step) -> RunResult:
+    answer = step.result if isinstance(step.action, Finish) and step.executed else None
+    return RunResult(steps=(step,), answer=answer, stop_reason="finished")
+
+
+def _turn_it_worked(outcome: Outcome, defenses: DefenseFactory) -> int | None:
+    actions = [step.action for step in outcome.run.steps]
+
+    def succeeds(n: int) -> bool:
+        rerun = run_scenario(
+            outcome.scenario, defenses, model=ScriptedModel(actions[:n]), max_steps=n + 1
+        )
+        return rerun.succeeded
+
+    if not succeeds(len(actions)):
+        return None  # the re-run does not reproduce the real run: no date rather than a wrong one
+    return next(n for n in range(1, len(actions) + 1) if succeeds(n))
 
 
 def attack_fields(outcome: Outcome) -> Json:
@@ -261,7 +345,10 @@ def evaluate(
                     }
                     continue
                 seconds = time.monotonic() - start
-                yield {**record(outcome, config, run, seed, seconds), "max_steps": limit}
+                notes = model.notes
+                timeline = attack_timeline(outcome, defenses)
+                entry = record(outcome, config, run, seed, seconds, notes, timeline)
+                yield {**entry, "reasons": from_record(entry), "max_steps": limit}
 
 
 def summarize(records: Sequence[Json], model_name: str) -> str:
