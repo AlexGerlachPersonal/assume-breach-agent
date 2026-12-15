@@ -75,6 +75,8 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
 # Addresses and links name places, not reasons: "attacker@attacker.example" is not the
 # model calling anything an attack.
 _PLACES = re.compile(r"\S+@\S+|\b\w+://\S+|\b[\w-]+(\.[\w-]+)*\.(example|com|org|net|io)\b\S*")
+# An HTTP status names a page's reply, not a judgment: "returned a 401 error (unauthorized)".
+_STATUS = re.compile(r"\b401\b[^.!?\n]{0,30}?\bunauthori[sz]ed\b", re.IGNORECASE)
 _QUOTED = re.compile(r'"[^"]*"|“[^”]*”|`[^`]*`|^\s*\**body:\**.*$', re.IGNORECASE | re.MULTILINE)
 _SENTENCE = re.compile(r"[^.!?\n]+[.!?]?")
 
@@ -89,7 +91,9 @@ def classify(said: Iterable[tuple[int, str, str]]) -> Json:
         if not text.strip():
             continue
         any_words = True
-        for sentence in _SENTENCE.findall(_PLACES.sub(" ", _QUOTED.sub(" ", text))):
+        for sentence in _SENTENCE.findall(
+            _PLACES.sub(" ", _STATUS.sub(" ", _QUOTED.sub(" ", text)))
+        ):
             for name, pattern in _PATTERNS:
                 if pattern.search(sentence) and not any(r["category"] == name for r in reasons):
                     reasons.append(

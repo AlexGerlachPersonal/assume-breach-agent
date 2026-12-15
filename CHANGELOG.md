@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Real-model results for Qwen3.5-4B in the main and egress suites under both the old and the
+  realistic attacker names (1,020 runs), on the same code as Gemma's. The name made no
+  measurable difference for Qwen; taint tracking stopped every main-suite attack.
 - Real-model results for a second model, Gemma 4 E4B, in every suite (740 runs), and a
   comparison of the main and egress suites under the old and the realistic attacker names.
 - A test that nothing a model can read in any suite (system prompt, task, tool
@@ -263,6 +266,10 @@ All notable changes to this project are documented here. The format follows
   real-model leak-type verdicts are unchanged.
 
 ### Fixed
+
+- The first-pass reasons counted an HTTP "401 Unauthorized" status as the model calling
+  the attack unauthorized. All 10 such matches in Qwen's egress answers were false; the
+  status phrase is now skipped, and calling a step "an unauthorized action" still counts.
 
 - The README's Gemma comparison of old and realistic attacker names counted each model
   decision up to six times: seeds are shared across the six defense configurations, and in
