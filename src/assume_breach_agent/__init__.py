@@ -13,7 +13,7 @@ from assume_breach_agent.agent import (
 from assume_breach_agent.labels import Label, Value
 from assume_breach_agent.model import Finish, Ref, ScriptedModel, ToolCall
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "Agent",
