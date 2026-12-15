@@ -4,8 +4,11 @@
    readers?" gets asked, and with it whether the README still holds.
 2. A pull request's description needs a ``Docs checked:`` line saying what was updated, or
    why nothing needed to be, so a skipped check is visible instead of silent.
+3. A ``src/`` change needs an ``Effect on results:`` line: which way the numbers moved.
+4. A p-value or range added to any Markdown file needs a ``Stats command:`` line naming the
+   command that printed it (``compare_runs.py`` or ``analyze_live.py``).
 
-CI runs both on pull requests (the description arrives in ``PR_BODY``, never pasted into a
+CI runs all four on pull requests (the description arrives in ``PR_BODY``, never pasted into a
 shell script). Locally, ``--local`` runs the first against ``origin/main``.
 
 Usage: python3 scripts/check_pr.py --base SHA   |   python3 scripts/check_pr.py --local
@@ -60,6 +63,46 @@ def effect_line_problem(changed: Iterable[str], body: str | None) -> str | None:
     return None
 
 
+STATS_CLAIM = re.compile(
+    r"\bp\s*(?:=|<|>|≤|≥)\s*\d*\.\d+"  # a p-value: "p = 0.30", "p < 0.05", "p=.17"
+    # a range: "range 38-60%", written with an en dash or a hyphen
+    r"|\brange\s+\d+(?:\.\d+)?\s*%?\s*[\u2013-]\s*\d+(?:\.\d+)?\s*%",
+    re.IGNORECASE,
+)
+"""A statistical claim in prose. Naming a method ("a 95% range") is not one; a number is."""
+
+STATS_LINE = re.compile(
+    r"^[ \t]*(?:[-*][ \t]*)?\**Stats command:?\**:?[ \t]*([^\s:*<].*)$", re.MULTILINE
+)
+"""A line of its own: "Stats command: <the command that printed the numbers>"."""
+
+STATS_TOOLS = ("compare_runs.py", "analyze_live.py")
+"""Commands that print these numbers from the records. analyze_live.py is in scripts/;
+compare_runs.py, which refuses a comparison that counts one model decision more than once, is
+the maintainer's comparison script and is not yet in this repository."""
+
+
+def added_lines(diff: Iterable[str]) -> list[str]:
+    """The lines a unified diff adds, without the leading "+" (file headers excluded)."""
+    return [line[1:] for line in diff if line.startswith("+") and not line.startswith("+++")]
+
+
+def stats_line_problem(added: Iterable[str], body: str | None) -> str | None:
+    """A p-value or range added to the docs must name the command that produced it, so a
+    number worked out by hand (and possibly counting one decision several times) is refused."""
+    claims = [line.strip() for line in added if STATS_CLAIM.search(line)]
+    if not claims:
+        return None
+    match = STATS_LINE.search(body or "")
+    if match is None or not any(tool in match.group(1) for tool in STATS_TOOLS):
+        return (
+            f"the diff adds {len(claims)} line(s) with a p-value or range "
+            f"(first: {claims[0][:90]!r}) but the description has no 'Stats command:' line "
+            f"naming {' or '.join(STATS_TOOLS)}"
+        )
+    return None
+
+
 def _git(*args: str) -> list[str]:
     git = shutil.which("git")
     if git is None:
@@ -82,10 +125,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         changed = _git("diff", "--name-only", f"{args.base}...HEAD")
         body = os.environ.get("PR_BODY")
+        added = added_lines(_git("diff", "-U0", f"{args.base}...HEAD", "--", "*.md"))
         problems = [
             changelog_problem(changed),
             docs_line_problem(body),
             effect_line_problem(changed, body),
+            stats_line_problem(added, body),
         ]
     found = [p for p in problems if p is not None]
     for problem in found:

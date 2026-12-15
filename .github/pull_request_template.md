@@ -7,3 +7,5 @@
 Effect on results: <which way the numbers moved (defenses look better or worse, by how many runs), or none>
 
 Docs checked: <what was updated (README, threat model, CHANGELOG), or why nothing needed to be>
+
+Stats command: <only if the docs gain a p-value or range: the compare_runs.py or analyze_live.py command that printed it; otherwise delete this line>

@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `check_pr.py` requires a "Stats command:" line in any pull request that adds a p-value or
+  a range to the docs, naming the command that printed it: `scripts/analyze_live.py`, or the
+  maintainer's comparison script, which refuses to count one model decision twice (not yet in
+  this repository). A comparison worked out by hand had counted one model decision up to six
+  times (see the Gemma correction in 0.3.0).
+
 ## [0.3.0] - 2026-12-15
 
 The defenses now face attackers that adapt, persist, explore and wear down a human

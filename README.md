@@ -735,7 +735,8 @@ not written by hand, and a test fails if the two ever disagree. Tests also check
 README and threat model name against the code (scenario IDs, modules, flags, the coverage
 gate, the solvability checks). A pull request that changes the code needs a CHANGELOG entry,
 a "Docs checked:" line, and an "Effect on results:" line saying which way it moved the
-numbers (so a fix that makes the defenses look better is never silent), or CI fails.
+numbers (so a fix that makes the defenses look better is never silent), or CI fails. A pull
+request that adds a p-value or a range to the docs must name the command that printed it.
 
 Directing AI tools well, and verifying what they produce, is part of the engineering this
 project is meant to show.

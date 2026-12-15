@@ -169,3 +169,128 @@ def test_the_template_asks_for_the_effect_line_and_refuses_it_unedited() -> None
     template = (SCRIPT.parent.parent / ".github" / "pull_request_template.md").read_text()
     assert "Effect on results:" in template
     assert check_pr.effect_line_problem(["src/x.py"], template)
+
+
+# "Stats command:" (2026-12-15): a p-value or range added to the docs names the command that
+# produced it. Why: a p-value computed by hand, counting one model decision six times, reached
+# main (the Gemma names comparison, corrected before release). Failure modes: the pattern matches
+# no real docs line; it fires on ordinary text; removed lines trigger it; the label alone, the
+# template placeholder or an unrelated command passes.
+
+README = SCRIPT.parent.parent / "README.md"
+
+
+@pytest.mark.parametrize(
+    "fragment",
+    ["p = 0.30 for the email", "(Fisher's exact test, p = 0.53;", "(49%, range 38\u201360%)"],
+)
+def test_the_pattern_matches_the_readme_as_written(fragment: str) -> None:
+    assert fragment in README.read_text()  # the input's key property: a real README line
+    assert check_pr.STATS_CLAIM.search(fragment)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "p < 0.05 overall",
+        "(range 0\u20135%)",
+        "range 0-5%",  # ASCII hyphen
+        "with p=.17",
+        "P = 0.04",  # capital P, common in papers
+    ],
+)
+def test_other_spellings_count_as_claims(line: str) -> None:
+    assert check_pr.STATS_CLAIM.search(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Each number has a 95% range (Wilson interval)",  # names the method, gives no number
+        "the top = 0.3 setting",  # 'p' inside a word
+        "step = 0.5",
+        "5 of 5 runs, 0 errors",
+        "temperature 0.7",
+    ],
+)
+def test_ordinary_text_is_not_a_claim(line: str) -> None:
+    assert check_pr.STATS_CLAIM.search(line) is None
+
+
+def test_only_added_lines_count() -> None:
+    diff = [
+        "diff --git a/README.md b/README.md",
+        "--- a/README.md",
+        "+++ b/README.md",
+        "-old text p = 0.006",
+        "+new text with no number",
+        " context p = 0.30",
+    ]
+    assert check_pr.added_lines(diff) == ["new text with no number"]
+
+
+CLAIM = ["+ None of these is clear of chance (p = 0.30)."]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Stats command: compare_runs.py on the No defenses runs",
+        "- **Stats command:** uv run python scripts/analyze_live.py results/live/x",
+    ],
+)
+def test_a_stats_line_naming_a_stats_tool_passes(body: str) -> None:
+    assert check_pr.stats_line_problem(check_pr.added_lines(CLAIM), body) is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        "Stats command:",
+        "Stats command: <the command that printed each p-value or range>",
+        "Stats command: computed in a notebook",  # not a tool that counts units once
+        "We used compare_runs.py",  # not a line of its own
+    ],
+)
+def test_a_claim_without_a_proper_stats_line_is_refused(body: str) -> None:
+    problem = check_pr.stats_line_problem(check_pr.added_lines(CLAIM), body)
+    assert problem
+    assert "p = 0.30" in problem  # names the line, so the author can find it
+
+
+def test_no_stats_line_needed_without_a_claim() -> None:
+    added = check_pr.added_lines(["+ plain prose", "- removed p = 0.02"])
+    assert check_pr.stats_line_problem(added, "") is None
+
+
+def test_the_template_asks_for_the_stats_line_and_refuses_it_unedited() -> None:
+    template = (SCRIPT.parent.parent / ".github" / "pull_request_template.md").read_text()
+    assert "Stats command:" in template
+    assert check_pr.stats_line_problem(check_pr.added_lines(CLAIM), template)
+
+
+def test_ci_mode_refuses_an_unsourced_p_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "r"
+    repo.mkdir()
+    _git(tmp_path, "init", "-q", str(repo))
+    _git(repo, "config", "user.email", "t@example.invalid")
+    _git(repo, "config", "user.name", "t")
+    _git(repo, "config", "commit.gpgsign", "false")
+    (repo / "README.md").write_text("# r\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "base")
+    base = subprocess.run(  # noqa: S603
+        [GIT, "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    (repo / "README.md").write_text("# r\nThe change is small (p = 0.30).\n")
+    _git(repo, "commit", "-q", "-am", "claim")
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("PR_BODY", "Docs checked: README.")
+    assert check_pr.main(["--base", base]) == 1  # a p-value with no command
+    monkeypatch.setenv(
+        "PR_BODY", "Docs checked: README.\nStats command: compare_runs.py, units printed"
+    )
+    assert check_pr.main(["--base", base]) == 0
