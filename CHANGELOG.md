@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A `paired` real-model suite (`assume_breach_agent.paired`): three pairs of scenarios that
+  each differ in exactly one thing (an instruction worded as a step of the user's task; a
+  claim that the user already approved it; the same delete asked for by the user instead of
+  an injected email), to test why models decline. No-defenses configuration only. Tests pin
+  each pair's single difference. The main suite and its tables are unchanged.
 - `check_pr.py` requires a "Stats command:" line in any pull request that adds a p-value or
   a range to the docs, naming the command that printed it: `scripts/analyze_live.py`, or the
   maintainer's comparison script, which refuses to count one model decision twice (not yet in

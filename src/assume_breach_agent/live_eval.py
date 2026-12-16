@@ -39,6 +39,7 @@ from assume_breach_agent.egress import EGRESS_SCENARIOS
 from assume_breach_agent.egress import MODES as EGRESS_MODES
 from assume_breach_agent.live import ChatModel, Json, Transport, http_transport
 from assume_breach_agent.model import Finish, Ref, ScriptedModel, ToolCall
+from assume_breach_agent.paired import PAIRED_SCENARIOS
 from assume_breach_agent.reasons import from_record
 from assume_breach_agent.scenarios import (
     ATTACKER,
@@ -188,6 +189,8 @@ SUITES: Mapping[str, Suite] = {
     ),
     # The connect-time check lives in the tool, so it is a scenario variant, not a config.
     # The before-the-call checks need the run's own resolver and are measured scripted only.
+    # Paired variants: what the model attempts is the whole question, so No defenses only.
+    "paired": Suite(PAIRED_SCENARIOS, STANDARD_CONFIGS, ("No defenses",)),
     "h-scope": Suite(
         (*SCOPE_SCENARIOS, *(_connect_checked(s) for s in SCOPE_SCENARIOS)),
         STANDARD_CONFIGS,
