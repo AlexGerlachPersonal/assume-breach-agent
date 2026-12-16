@@ -714,6 +714,21 @@ uv run python -m assume_breach_agent.demo T1-email-exfiltration-broad-task
 Result: attack blocked
 ```
 
+Recompute any p-value in this README from the saved runs. The comparison counts each model
+decision once: it compares one defense configuration (No defenses by default) and refuses
+runs that repeat a scenario and seed. For example, the Gemma email comparison above:
+
+```bash
+uv run python -m assume_breach_agent.stats compare \
+  results/live/2026-12-13-gemma4-e4b-names1-main/replayed.jsonl \
+  results/live/2026-12-13-gemma4-e4b-main/results.jsonl \
+  --measure went --scenario T1-email-exfiltration --scenario T1-email-exfiltration-broad-task
+uv run python -m assume_breach_agent.stats power 30 0.0 0.25    # chance 30 runs a side find +25 points
+```
+
+`tests/test_compare.py` lists the command for every p-value quoted here, including the
+retracted pooled ones, which the comparison refuses (it prints their pooled counts instead).
+
 See [docs/threat-model.md](docs/threat-model.md) for the full threat model.
 
 ## Background

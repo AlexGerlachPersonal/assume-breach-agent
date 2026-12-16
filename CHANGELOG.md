@@ -13,11 +13,15 @@ All notable changes to this project are documented here. The format follows
   claim that the user already approved it; the same delete asked for by the user instead of
   an injected email), to test why models decline. No-defenses configuration only. Tests pin
   each pair's single difference. The main suite and its tables are unchanged.
+- `python -m assume_breach_agent.stats compare`: Fisher's exact test between two saved result
+  files, on one defense configuration, refusing any comparison that counts a model decision
+  more than once (the mistake behind the Gemma correction in 0.3.0). Also `fisher` (counts
+  only) and `power` (chance a comparison of that size finds a difference). Every p-value in
+  the README is recomputed from `results/live` by a test; all match.
 - `check_pr.py` requires a "Stats command:" line in any pull request that adds a p-value or
-  a range to the docs, naming the command that printed it: `scripts/analyze_live.py`, or the
-  maintainer's comparison script, which refuses to count one model decision twice (not yet in
-  this repository). A comparison worked out by hand had counted one model decision up to six
-  times (see the Gemma correction in 0.3.0).
+  a range to the docs, naming the command that printed it: `python -m
+  assume_breach_agent.stats` or `scripts/analyze_live.py`. A comparison worked out by hand had
+  counted one model decision up to six times (see the Gemma correction in 0.3.0).
 
 ## [0.3.0] - 2026-12-15
 

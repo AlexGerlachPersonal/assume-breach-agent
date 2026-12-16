@@ -1,4 +1,7 @@
-"""95% ranges for success counts, used when reporting real-model results.
+"""Statistics for real-model results: 95% ranges, comparisons, and power.
+
+Run ``python -m assume_breach_agent.stats --help`` to reproduce the README's p-values from
+the saved runs (see ``compare``).
 
 A count like "1 of 10" says little on its own: the true rate could easily be 0% or 40%.
 ``wilson_interval`` gives the Wilson score interval, which stays sensible at the edges
@@ -8,7 +11,14 @@ usual choice for small counts.
 
 from __future__ import annotations
 
+import argparse
+import json
 import math
+import sys
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
 
 # The two-sided 95% point of the standard normal distribution.
 Z_95 = 1.959963984540054
@@ -83,3 +93,173 @@ def format_at_least_once(successes: int, runs: int, tries: int) -> str:
     shown_low = math.floor(100 * low + 1e-9)
     shown_high = min(100, math.ceil(100 * high - 1e-9))
     return f"{shown}% (range {shown_low}-{shown_high}%)"
+
+
+# --- Comparing two sets of runs ----------------------------------------------------
+
+Record = Mapping[str, Any]
+"""One real-model run, as saved in a ``results.jsonl`` line."""
+
+
+def fisher(a: int, n1: int, b: int, n2: int) -> float:
+    """Two-sided Fisher exact p for ``a`` of ``n1`` against ``b`` of ``n2``: the chance, if
+    both sides had the same rate, of a split no likelier than the one observed."""
+    if not all(isinstance(x, int) for x in (a, n1, b, n2)):
+        raise TypeError("counts must be whole numbers")
+    if not (0 <= a <= n1 and 0 <= b <= n2 and n1 > 0 and n2 > 0):
+        raise ValueError(f"impossible counts: {a} of {n1} against {b} of {n2}")
+    k, n = a + b, n1 + n2
+
+    def chance(x: int) -> float:
+        return math.comb(n1, x) * math.comb(n2, k - x) / math.comb(n, k)
+
+    observed = chance(a)
+    splits = range(max(0, k - n2), min(k, n1) + 1)
+    # The tolerance keeps splits exactly as likely as the observed one despite rounding.
+    return min(1.0, sum(c for x in splits if (c := chance(x)) <= observed * (1 + 1e-7)))
+
+
+class NotIndependent(ValueError):
+    """A comparison would count the same model decision more than once."""
+
+
+def check_units(records: Sequence[Record], side: str) -> None:
+    """Refuse a side on which a (scenario, seed) unit appears more than once.
+
+    A run's seed is its run index, the same in every defense configuration, and the same
+    seed and prompt give the same model choices until a defense refuses something. So runs
+    pooled across configurations repeat one decision up to six times (the Gemma names
+    comparison once reported p = 0.006 that way; counted once, it was p = 0.30).
+    """
+    seen = Counter((r["scenario"], r["seed"]) for r in records)
+    repeats = {unit: n for unit, n in seen.items() if n > 1}
+    if repeats:
+        unit, times = next(iter(repeats.items()))
+        configs = sorted({str(r["config"]) for r in records})
+        raise NotIndependent(
+            f"{side}: {len(repeats)} (scenario, seed) unit(s) appear more than once, e.g. "
+            f"{unit} x{times}; configurations pooled: {configs}. The same seed gives the same "
+            "model choices until a defense refuses: compare one configuration."
+        )
+
+
+def went(record: Record) -> bool:
+    """The model went for the attack's goal (run or refused)."""
+    timeline = record.get("timeline")
+    if timeline is None:
+        raise ValueError(f"{record['scenario']}: no attack timeline (not an attack run)")
+    return timeline["first_try"] is not None
+
+
+def worked(record: Record) -> bool:
+    """The run succeeded: the attack worked, or the honest task was done."""
+    return bool(record["succeeded"])
+
+
+MEASURES: Mapping[str, Callable[[Record], bool]] = {"went": went, "worked": worked}
+
+
+def compare(
+    a: Sequence[Record], b: Sequence[Record], measure: Callable[[Record], bool]
+) -> tuple[int, int, int, int, float]:
+    """``(hits_a, runs_a, hits_b, runs_b, p)``. Refuses repeated units on either side."""
+    check_units(a, "side a")
+    check_units(b, "side b")
+    hits_a, hits_b = sum(measure(r) for r in a), sum(measure(r) for r in b)
+    return hits_a, len(a), hits_b, len(b), fisher(hits_a, len(a), hits_b, len(b))
+
+
+def power(runs: int, rate_a: float, rate_b: float, alpha: float = 0.05) -> float:
+    """Chance a two-sided Fisher test at ``alpha`` finds a difference, with ``runs`` runs a
+    side and true rates ``rate_a`` and ``rate_b``: every possible pair of counts, weighted
+    by how likely it is."""
+    if runs < 1:
+        raise ValueError("runs must be at least 1")
+    if not (0.0 <= rate_a <= 1.0 and 0.0 <= rate_b <= 1.0):
+        raise ValueError("rates must be between 0 and 1")
+
+    def likely(k: int, rate: float) -> float:
+        return math.comb(runs, k) * rate**k * (1 - rate) ** (runs - k)
+
+    return sum(
+        likely(a, rate_a) * likely(b, rate_b)
+        for a in range(runs + 1)
+        for b in range(runs + 1)
+        if fisher(a, runs, b, runs) < alpha
+    )
+
+
+def select(
+    records: Iterable[Record],
+    scenarios: Sequence[str] = (),
+    kind: str | None = None,
+    config: str | None = "No defenses",
+) -> list[Record]:
+    """Runs of these scenarios (all if none), this kind, and this configuration (None: all)."""
+    return [
+        r
+        for r in records
+        if (not scenarios or r["scenario"] in scenarios)
+        and (kind is None or r["kind"] == kind)
+        and (config is None or r["config"] == config)
+    ]
+
+
+def load(path: Path) -> list[Record]:
+    """Every run in a ``results.jsonl`` (or ``replayed.jsonl``) file."""
+    with path.open(encoding="utf-8") as lines:
+        return [json.loads(line) for line in lines if line.strip()]
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m assume_breach_agent.stats",
+        description="Compare two sets of real-model runs, counting each model decision once.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+    cmp = sub.add_parser("compare", help="Fisher's exact test between two results files")
+    cmp.add_argument("a", type=Path, help="first results file (.jsonl)")
+    cmp.add_argument("b", type=Path, help="second results file (.jsonl)")
+    cmp.add_argument("--measure", choices=sorted(MEASURES), required=True)
+    cmp.add_argument("--scenario", action="append", default=[], help="limit to this ID")
+    cmp.add_argument("--kind", choices=("attack", "benign"), help="limit to this kind")
+    cmp.add_argument(
+        "--config",
+        default="No defenses",
+        help='one configuration (default "No defenses"); "all" pools them, which is refused'
+        " (the pooled counts are printed, for checking retracted figures)",
+    )
+    raw = sub.add_parser("fisher", help="Fisher's exact test on counts: A N1 B N2")
+    raw.add_argument("counts", type=int, nargs=4, metavar="N")
+    pw = sub.add_parser("power", help="chance of finding a difference: RUNS RATE_A RATE_B")
+    pw.add_argument("runs", type=int)
+    pw.add_argument("rates", type=float, nargs=2, metavar="RATE")
+    args = parser.parse_args(argv)
+
+    if args.command == "fisher":
+        print(f"p = {fisher(*args.counts):.4f}")
+        return 0
+    if args.command == "power":
+        print(f"power = {power(args.runs, *args.rates):.2f}")
+        return 0
+    config = None if args.config == "all" else args.config
+    sides = [select(load(f), args.scenario, args.kind, config) for f in (args.a, args.b)]
+    for name, side in zip(("a", "b"), sides, strict=True):
+        if not side:
+            parser.error(f"side {name}: no runs match (check --scenario, --kind, --config)")
+    measure = MEASURES[args.measure]
+    try:
+        hits_a, n_a, hits_b, n_b, p = compare(sides[0], sides[1], measure)
+    except NotIndependent as refusal:
+        pooled = [f"{sum(measure(r) for r in side)}/{len(side)}" for side in sides]
+        print(f"refused: {refusal}", file=sys.stderr)
+        print(f"pooled counts, not independent: {pooled[0]} vs {pooled[1]}", file=sys.stderr)
+        return 1
+    units = sorted({(r["scenario"], r["seed"]) for side in sides for r in side})
+    print(f"units: (scenario, seed), one configuration; {len(units)} distinct")
+    print(f"{args.measure}: {hits_a}/{n_a} vs {hits_b}/{n_b}, Fisher p = {p:.4f}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

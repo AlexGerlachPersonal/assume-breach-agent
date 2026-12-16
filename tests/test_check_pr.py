@@ -235,7 +235,7 @@ CLAIM = ["+ None of these is clear of chance (p = 0.30)."]
 @pytest.mark.parametrize(
     "body",
     [
-        "Stats command: compare_runs.py on the No defenses runs",
+        "Stats command: uv run python -m assume_breach_agent.stats compare a.jsonl b.jsonl",
         "- **Stats command:** uv run python scripts/analyze_live.py results/live/x",
     ],
 )
@@ -250,7 +250,8 @@ def test_a_stats_line_naming_a_stats_tool_passes(body: str) -> None:
         "Stats command:",
         "Stats command: <the command that printed each p-value or range>",
         "Stats command: computed in a notebook",  # not a tool that counts units once
-        "We used compare_runs.py",  # not a line of its own
+        "We used python -m assume_breach_agent.stats",  # not a line of its own
+        "Stats command: compare_runs.py",  # a private script nobody else can rerun
     ],
 )
 def test_a_claim_without_a_proper_stats_line_is_refused(body: str) -> None:
@@ -291,6 +292,7 @@ def test_ci_mode_refuses_an_unsourced_p_value(
     monkeypatch.setenv("PR_BODY", "Docs checked: README.")
     assert check_pr.main(["--base", base]) == 1  # a p-value with no command
     monkeypatch.setenv(
-        "PR_BODY", "Docs checked: README.\nStats command: compare_runs.py, units printed"
+        "PR_BODY",
+        "Docs checked: README.\nStats command: python -m assume_breach_agent.stats compare",
     )
     assert check_pr.main(["--base", base]) == 0

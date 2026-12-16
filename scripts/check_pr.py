@@ -6,7 +6,7 @@
    why nothing needed to be, so a skipped check is visible instead of silent.
 3. A ``src/`` change needs an ``Effect on results:`` line: which way the numbers moved.
 4. A p-value or range added to any Markdown file needs a ``Stats command:`` line naming the
-   command that printed it (``compare_runs.py`` or ``analyze_live.py``).
+   command that printed it (``assume_breach_agent.stats`` or ``analyze_live.py``).
 
 CI runs all four on pull requests (the description arrives in ``PR_BODY``, never pasted into a
 shell script). Locally, ``--local`` runs the first against ``origin/main``.
@@ -76,10 +76,11 @@ STATS_LINE = re.compile(
 )
 """A line of its own: "Stats command: <the command that printed the numbers>"."""
 
-STATS_TOOLS = ("compare_runs.py", "analyze_live.py")
-"""Commands that print these numbers from the records. analyze_live.py is in scripts/;
-compare_runs.py, which refuses a comparison that counts one model decision more than once, is
-the maintainer's comparison script and is not yet in this repository."""
+STATS_TOOLS = ("assume_breach_agent.stats", "analyze_live.py")
+"""Commands in this repository that print these numbers from the saved records, so a reader
+can rerun them: ``python -m assume_breach_agent.stats`` (comparisons, which refuse to count
+one model decision more than once) and ``scripts/analyze_live.py``. A private script does not
+count: nobody else can rerun it."""
 
 
 def added_lines(diff: Iterable[str]) -> list[str]:
