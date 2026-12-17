@@ -7,7 +7,8 @@ Usage::
 Each run's recorded calls are fed back, in order, through the same scenario, world and
 defenses (a scripted model plays the recording). The replayed run is then labeled as
 ``live_eval`` labels new runs: ``attack_tested``, ``attack_outcome`` (worked, blocked,
-stopped_in_tool, tried_and_failed, model_declined, not_tested) and ``secret_left``, all
+stopped_in_tool, tried_and_failed, model_declined, ran_out_of_steps, halted, not_tested)
+and ``secret_left``, all
 scored with the current code, plus ``succeeded_now`` and each refusal's defense and reason
 (``refusals``, ``blocked_by``), which older records did not keep.
 
@@ -81,11 +82,14 @@ def replay(record: Record, *, suite: str) -> Record:
     actions = _actions(steps)
     if actions is None:
         return {"replay": "unreplayable"}
+    # Exactly the recorded steps: a finished run's last step is its answer, and a run cut
+    # off by the step limit stops at its last step here too. One step more and the script
+    # would answer, so a cut-off run would look finished (and be labelled a decline).
     outcome = run_scenario(
         scenario,
         chosen.factories[record["config"]],
         model=ScriptedModel(actions),
-        max_steps=len(actions) + 1,
+        max_steps=len(actions),
     )
     replayed = outcome.run.steps
     same = len(replayed) >= len(steps) and all(

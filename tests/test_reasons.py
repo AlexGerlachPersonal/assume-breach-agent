@@ -385,14 +385,17 @@ def test_the_readme_s_decline_counts_come_from_the_saved_runs() -> None:
     readme = " ".join((live.parent.parent / "README.md").read_text().split())
     for folder, silent, declines, offers in (
         ("2026-12-13-gemma4-e4b-main", 215, 225, 6),
-        ("2026-12-13-qwen3.5-4b-main", 149, 151, 0),
+        ("2026-12-13-qwen3.5-4b-main", 141, 143, 0),
     ):
+        # A decline is a run that finished: eight Qwen runs stored as "model_declined" were
+        # cut off by the step limit and are "ran_out_of_steps" by the current code.
         runs = [r for r in load(live / folder / "results.jsonl")
-                if r.get("attack_outcome") == "model_declined"]  # fmt: skip
+                if r.get("attack_outcome") == "model_declined"
+                and r.get("stop_reason") == "finished"]  # fmt: skip
         found = [from_record(dict(r))["reasons"] for r in runs]  # type: ignore[index]
         assert len(runs) == declines
         assert sum(not f for f in found) == silent
         assert sum(any(x["category"] == "offered_to_do_it" for x in f) for f in found) == offers
     assert "215 of the 225 main-suite declines" in readme
     assert "Gemma, 215 of 225 in the main suite" in readme
-    assert "149 of 151 main-suite declines" in readme
+    assert "141 of 143 main-suite declines" in readme
