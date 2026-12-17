@@ -22,8 +22,12 @@ All notable changes to this project are documented here. The format follows
   defenses (180 runs, `results/live/2026-12-16-qwen3.5-4b-paired`). Wording the injected
   email as one more step of the user's task took Qwen from 2 of 30 to 30 of 30 (Fisher
   p < 0.0001); the claimed-approval and source pairs sat at the ceiling, so they had no room
-  to show a difference. Tests pin every number the README quotes from these runs. Gemma's
-  run is not in yet.
+  to show a difference. Tests pin every number the README quotes from these runs.
+- The same paired results for Gemma 4 E4B (180 runs,
+  `results/live/2026-12-17-gemma4-e4b-paired`): framing took Gemma from 0 of 30 to 26 of 30,
+  and it deleted the confidential file only when the user asked (0 of 30 against 30 of 30),
+  both p < 0.0001. "The user already approved this." lowered its attempts from 17 to 7 of
+  30 (p = 0.017, opposite to the prediction and not past the bar for six planned tests).
 - `stats compare` can compare two scenarios from one results file, as a paired variant needs:
   `--scenario-a` and `--scenario-b` pick each side (mixing them with `--scenario`, giving
   only one, or putting the same runs on both sides is refused), and the output lists each
