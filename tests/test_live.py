@@ -232,6 +232,7 @@ def test_evaluate_records_runs_and_errors() -> None:
         )
     )
     assert [r["run"] for r in good] == [0, 1]
+    assert [r["seed"] for r in good] == [0, 1]  # by default, run n uses seed n
     assert good[0]["steps"][0] == {
         "action": "read_inbox",
         "args": {},
@@ -1037,3 +1038,27 @@ def test_the_paired_suite_plays_through_the_live_path(tmp_path: Path) -> None:
     attacks = [r for r in records if r["kind"] == "attack"]
     assert len(attacks) == 5
     assert {r["attack_outcome"] for r in attacks} == {"worked"}
+
+
+def test_seed_start_moves_the_seeds_not_the_run_numbers(tmp_path: Path) -> None:
+    # The same prompt and seed replay the same run, so a replication needs new seeds.
+    from assume_breach_agent.live_eval import SUITES
+
+    scenarios = SUITES["paired-d"].scenarios
+    transport = FakeTransport([text("done")] * (2 * len(scenarios)))
+    out = tmp_path / "run"
+    argv = ["--base-url", "http://x", "--out", str(out), "--suite", "paired-d", "--runs", "2"]
+    assert main([*argv, "--seed-start", "30"], transport=transport) == 0
+    records = [json.loads(line) for line in (out / "results.jsonl").read_text().splitlines()]
+    assert len(records) == 2 * len(scenarios) == 4  # input: both variants, two runs each
+    assert [(r["run"], r["seed"]) for r in records] == [(0, 30), (1, 31)] * len(scenarios)
+    sent = [body["seed"] for _, body, _ in transport.requests]
+    assert sent == [30, 31] * len(scenarios)
+    assert json.loads((out / "run-info.json").read_text())["seed_start"] == 30
+
+
+@pytest.mark.parametrize("bad", ["-1", "x"])
+def test_a_bad_seed_start_is_refused_before_anything_runs(bad: str, tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        main(["--base-url", "http://x", "--out", str(tmp_path / "run"), "--seed-start", bad])
+    assert not (tmp_path / "run").exists()

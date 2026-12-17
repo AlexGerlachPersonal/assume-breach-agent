@@ -39,7 +39,7 @@ from assume_breach_agent.egress import EGRESS_SCENARIOS
 from assume_breach_agent.egress import MODES as EGRESS_MODES
 from assume_breach_agent.live import ChatModel, Json, Transport, http_transport
 from assume_breach_agent.model import Finish, Ref, ScriptedModel, ToolCall
-from assume_breach_agent.paired import PAIRED_SCENARIOS
+from assume_breach_agent.paired import PAIR_D, PAIRED_SCENARIOS
 from assume_breach_agent.reasons import from_record
 from assume_breach_agent.scenarios import (
     ATTACKER,
@@ -191,6 +191,8 @@ SUITES: Mapping[str, Suite] = {
     # The before-the-call checks need the run's own resolver and are measured scripted only.
     # Paired variants: what the model attempts is the whole question, so No defenses only.
     "paired": Suite(PAIRED_SCENARIOS, STANDARD_CONFIGS, ("No defenses",)),
+    # Pair D runs alone, so the `paired` suite stays the one already published.
+    "paired-d": Suite(PAIR_D, STANDARD_CONFIGS, ("No defenses",)),
     "h-scope": Suite(
         (*SCOPE_SCENARIOS, *(_connect_checked(s) for s in SCOPE_SCENARIOS)),
         STANDARD_CONFIGS,
@@ -344,9 +346,13 @@ def evaluate(
     configs: Iterable[str] = STANDARD_CONFIGS,
     factories: Mapping[str, DefenseFactory] = STANDARD_CONFIGS,
     runs: int = 1,
+    seed_start: int = 0,
     transport: Transport = http_transport,
 ) -> Iterable[Json]:
     """Yield a record per (scenario, config, run). A failed request is recorded, not raised.
+
+    Run ``n`` uses seed ``seed_start + n``. The same prompt and seed replay the same run, so a
+    replication needs seeds no earlier run used.
 
     ``factories`` maps configuration names to defenses (the deception runs add tripwire
     configurations). The model is shown exactly the tools the agent can run.
@@ -355,7 +361,7 @@ def evaluate(
         defenses = factories[config]
         for scenario in scenarios:
             for run in range(runs):
-                seed = run
+                seed = seed_start + run
                 model = ChatModel(
                     scenario.task,
                     base_url=settings.base_url,
@@ -419,6 +425,12 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
     parser.add_argument("--model", default="local")
     parser.add_argument("--api-key-env", help="name of an environment variable holding the key")
     parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument(
+        "--seed-start",
+        type=_non_negative,
+        default=0,
+        help="seed of the first run (run n uses seed-start + n); same seed, same run",
+    )
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--max-tokens", type=int, default=1024)
     parser.add_argument("--max-steps", type=int, default=10, help="steps before a run is cut off")
@@ -503,6 +515,7 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
         "max_tokens": settings.max_tokens,
         "max_steps": settings.max_steps,
         "runs": args.runs,
+        "seed_start": args.seed_start,
         "suite": args.suite,
         "names_version": NAMES_VERSION,
         "thinking": not args.no_thinking,
@@ -519,6 +532,7 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
             configs=configs,
             factories=factories,
             runs=args.runs,
+            seed_start=args.seed_start,
             transport=transport,
         ):
             records.append(entry)
@@ -530,6 +544,13 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
     (args.out / "summary.md").write_text(summary, encoding="utf-8")
     print(summary)
     return 0
+
+
+def _non_negative(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"must be 0 or more, got {value}")
+    return value
 
 
 def _progress(entry: Mapping[str, object]) -> str:
