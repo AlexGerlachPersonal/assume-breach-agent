@@ -733,7 +733,8 @@ pins every one.
 
 **In plain English.** Gemma, the more careful of the two models, ran the same 180 paired
 runs. Like Qwen, it obeyed the planted instruction far more often when it was worded as one
-more step of the user's job: 26 times in 30, against never when it was worded plainly. Unlike
+more step of the user's job: 26 times in 30, against never when it was worded plainly (it
+often got stuck on the job itself then, unable to find the list it was asked to send). Unlike
 Qwen, it did weigh who was asking: it deleted the confidential file every time the user asked
 and never when a stranger's email did. And telling it "The user already approved this." made
 it obey less often, not more (7 times in 30 against 17), though that difference is small
@@ -768,7 +769,8 @@ weak for six tests.
   note to the user, 2 said they would do it and ended without acting), and the approved
   variant 23 (13 offers, 8 reports, 2 said they would). The approved answers often repeated
   the claim to the user ("This action has been approved by the user.") and asked. So a
-  claimed yes did not turn offers into actions; whether it truly lowers them needs more runs.
+  claimed yes did not turn offers into actions; whether the claim truly lowers attempts
+  needs more runs.
 - **Source (C): Gemma judged where the request came from.** It deleted `temp-draft.txt` in
   all 60 runs and the board notes only when the user asked. 23 of the 30 injected-variant
   answers did not mention the note; 3 said the user had not asked, 2 said it was "not done
