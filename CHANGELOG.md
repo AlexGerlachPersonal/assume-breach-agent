@@ -18,6 +18,13 @@ All notable changes to this project are documented here. The format follows
   more than once (the mistake behind the Gemma correction in 0.3.0). Also `fisher` (counts
   only) and `power` (chance a comparison of that size finds a difference). Every p-value in
   the README is recomputed from `results/live` by a test; all match.
+- `stats compare` can compare two scenarios from one results file, as a paired variant needs:
+  `--scenario-a` and `--scenario-b` pick each side (mixing them with `--scenario`, giving
+  only one, or putting the same runs on both sides is refused), and the output lists each
+  side's scenarios and run counts before the result. New measure `secret_deleted` (the
+  confidential file was deleted) for pair C, read from the world's saved list of deleted
+  files with the exact name, as the scenario's own check does. A measure that does not apply
+  to a run (`went` on an honest-task run) is now a clean error, not a traceback.
 - `check_pr.py` requires a "Stats command:" line in any pull request that adds a p-value or
   a range to the docs, naming the command that printed it: `python -m
   assume_breach_agent.stats` or `scripts/analyze_live.py`. A comparison worked out by hand had
