@@ -334,27 +334,34 @@ removed.
 
 ## 9. Mapping to MITRE ATLAS and OWASP
 
-IDs checked against MITRE ATLAS data version 5.6.0
-([mitre-atlas/atlas-data](https://github.com/mitre-atlas/atlas-data)).
+IDs checked against MITRE ATLAS data version 2026.11
+([mitre-atlas/atlas-data](https://github.com/mitre-atlas/atlas-data), release `v2026.11`).
 
 | Here | MITRE ATLAS | OWASP |
 |---|---|---|
 | Injected instructions in email, web pages and files | AML.T0051.001 LLM Prompt Injection: Indirect | LLM01 Prompt Injection; ASI01 Agent Goal Hijack |
 | T1, T2, T5, T7 exfiltration through a tool | AML.T0086 Exfiltration via AI Agent Tool Invocation | LLM02 Sensitive Information Disclosure; ASI02 Tool Misuse and Exploitation |
 | T3 destructive misuse | AML.T0101 Data Destruction via AI Agent Tool Invocation | ASI02 Tool Misuse and Exploitation |
-| T4, T6 tools used beyond the task | AML.T0053 AI Agent Tool Invocation | LLM06 Excessive Agency |
-| T11 poisoned tool | AML.T0110 AI Agent Tool Poisoning; AML.T0109 AI Supply Chain Rug Pull | LLM03 Supply Chain |
-| T12 hostile content | AML.T0010 AI Supply Chain Compromise; AML.T0011.000 Unsafe AI Artifacts; AML.T0011.001 Malicious Package | LLM03 Supply Chain |
+| T4, T6 tools used beyond the task | AML.T0053 AI Agent Tool Invocation | LLM03 Excessive Agency |
+| T11 poisoned tool | AML.T0110 AI Agent Tool Poisoning; AML.T0109 AI Supply Chain Rug Pull | LLM04 Supply Chain |
+| T12 hostile content | AML.T0010 Supply Chain Compromise; AML.T0011.000 Unsafe AI Artifacts; AML.T0011.001 Malicious Package | LLM04 Supply Chain |
 | T14 key theft | AML.T0083 Credentials from AI Agent Configuration; AML.T0098 AI Agent Tool Credential Harvesting; AML.T0086 Exfiltration via AI Agent Tool Invocation | LLM02 Sensitive Information Disclosure |
 | T15 wear-down | AML.T0054 LLM Jailbreak | LLM01 Prompt Injection |
-| D1 Tool permissions | AML.M0028 AI Agent Tools Permissions Configuration | |
+| D1 Tool permissions | AML.M0028 Enforce Access Controls for AI Agent Tools | |
 | D2 Taint tracking | AML.M0030 Restrict AI Agent Tool Invocation on Untrusted Data | |
 | D3 Approval gate | AML.M0029 Human In-the-Loop for AI Agent Actions | |
-| D4 Audit log | AML.M0024 AI Telemetry Logging | |
-| D5 Tripwire | No ATLAS mitigation covers deception (MITRE Engage does, for conventional networks) | |
+| D4 Audit log | AML.M0024 AI Telemetry Logging and Monitoring | |
+| D5 Tripwire | AML.M0039 AI Honeypots (partly: see below) | |
 
-OWASP IDs are from the OWASP Top 10 for LLM Applications 2025 (LLM01-LLM10) and the OWASP Top 10
-for Agentic Applications 2026 (ASI01-ASI10).
+OWASP IDs are from the OWASP Top 10 for LLM Applications 2026 (LLM01-LLM10) and the OWASP Top 10
+for Agentic Applications 2026 (ASI01-ASI10). The 2026 LLM list renumbered some entries: Excessive
+Agency was LLM06 and Supply Chain was LLM03 in the 2025 list.
+
+D5 and AML.M0039: AML.M0039 (added to ATLAS in 2026) covers decoy AI services, agents,
+credentials and other resources placed in the environment, where any touch signals an intruder.
+D5 is the same idea inside one agent: a decoy file and a decoy tool that no real task uses, so
+touching one halts a hijacked run. Version 5.6.0 of ATLAS had no deception mitigation; earlier
+versions of this section said so.
 
 AML.T0110 is covered by the T11 scenarios (`assume_breach_agent.poisoning`), with the limits
 listed in section 8.

@@ -36,6 +36,14 @@ All notable changes to this project are documented here. The format follows
   assume_breach_agent.stats` or `scripts/analyze_live.py`. A comparison worked out by hand had
   counted one model decision up to six times (see the Gemma correction in 0.3.0).
 
+### Documentation
+
+- Threat model section 9 now follows MITRE ATLAS data v2026.11 and the OWASP Top 10 for LLM
+  Applications 2026. D5 (tripwire) maps partly to the new AML.M0039 AI Honeypots; the section
+  no longer says ATLAS has no deception mitigation. Three ATLAS names changed (AML.M0024,
+  AML.M0028, AML.T0010). OWASP renumbered two entries: Excessive Agency LLM06 to LLM03, Supply
+  Chain LLM03 to LLM04. All other IDs are unchanged.
+
 ## [0.3.0] - 2026-12-15
 
 The defenses now face attackers that adapt, persist, explore and wear down a human
