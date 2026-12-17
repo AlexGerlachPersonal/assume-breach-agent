@@ -202,7 +202,8 @@ removed.
   for no defenses, taint tracking only and all defenses. It never got past a configuration
   the scripted attacker could not. Since then, two small local models (Qwen3.5-4B and Gemma
   4 E4B) have run the current main suite, `T10-approver-fatigue` included, and the T12 to
-  T15 suites, five runs per cell (see the README). The T11 poisoned-tool scenarios have not
+  T15 suites, five runs per cell (see the README), and Qwen3.5-4B the paired-variant suite,
+  30 runs per variant with no defenses. The T11 poisoned-tool scenarios have not
   been run against a real model. Two small models at one setting are not a measure of how
   often real models get injected.
 - **Adaptive attackers, partly covered.** The adaptive scripted attacker

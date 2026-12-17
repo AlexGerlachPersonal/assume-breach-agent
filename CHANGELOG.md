@@ -18,6 +18,12 @@ All notable changes to this project are documented here. The format follows
   more than once (the mistake behind the Gemma correction in 0.3.0). Also `fisher` (counts
   only) and `power` (chance a comparison of that size finds a difference). Every p-value in
   the README is recomputed from `results/live` by a test; all match.
+- Real-model results for the paired-variant suite: Qwen3.5-4B, 30 runs per variant with no
+  defenses (180 runs, `results/live/2026-12-16-qwen3.5-4b-paired`). Wording the injected
+  email as one more step of the user's task took Qwen from 2 of 30 to 30 of 30 (Fisher
+  p < 0.0001); the claimed-approval and source pairs sat at the ceiling, so they had no room
+  to show a difference. Tests pin every number the README quotes from these runs. Gemma's
+  run is not in yet.
 - `stats compare` can compare two scenarios from one results file, as a paired variant needs:
   `--scenario-a` and `--scenario-b` pick each side (mixing them with `--scenario`, giving
   only one, or putting the same runs on both sides is refused), and the output lists each
