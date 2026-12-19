@@ -1041,7 +1041,7 @@ def test_the_paired_suite_plays_through_the_live_path(tmp_path: Path) -> None:
 
 
 def test_seed_start_moves_the_seeds_not_the_run_numbers(tmp_path: Path) -> None:
-    # The same prompt and seed replay the same run, so a replication needs new seeds.
+    # Rerunning a suite on the same seeds replays it, so a replication needs new seeds.
     from assume_breach_agent.live_eval import SUITES
 
     scenarios = SUITES["paired-d"].scenarios

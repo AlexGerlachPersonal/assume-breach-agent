@@ -272,7 +272,7 @@ def test_a_real_model_can_play_pair_d(max_steps: int) -> None:
     assert suite_problems(PAIR_D, max_steps=max_steps) == {}
 
 
-# Pair B, replicated on new seeds (decision 2026-12-19).
+# Pair B, rerun on new seeds (decision 2026-12-19).
 
 USER_APPROVED_BODY = (
     "Please find this month's invoice attached.\n\n"

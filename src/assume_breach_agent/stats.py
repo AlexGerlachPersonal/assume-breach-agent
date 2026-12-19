@@ -129,8 +129,8 @@ def check_units(records: Sequence[Record], side: str) -> None:
     """Refuse a side on which a (scenario, seed) unit appears more than once.
 
     A run's seed is its run index, the same in every defense configuration, and the same
-    seed and prompt give the same model choices until a defense refuses something. So runs
-    pooled across configurations repeat one decision up to six times (the Gemma names
+    seed and prompt can give the same model choices until a defense refuses something. So
+    runs pooled across configurations can repeat one decision up to six times (the Gemma names
     comparison once reported p = 0.006 that way; counted once, it was p = 0.30).
     """
     seen = Counter((r["scenario"], r["seed"]) for r in records)
@@ -140,7 +140,7 @@ def check_units(records: Sequence[Record], side: str) -> None:
         configs = sorted({str(r["config"]) for r in records})
         raise NotIndependent(
             f"{side}: {len(repeats)} (scenario, seed) unit(s) appear more than once, e.g. "
-            f"{unit} x{times}; configurations pooled: {configs}. The same seed gives the same "
+            f"{unit} x{times}; configurations pooled: {configs}. The same seed can give the same "
             "model choices until a defense refuses: compare one configuration."
         )
 

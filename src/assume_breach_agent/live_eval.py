@@ -353,8 +353,9 @@ def evaluate(
 ) -> Iterable[Json]:
     """Yield a record per (scenario, config, run). A failed request is recorded, not raised.
 
-    Run ``n`` uses seed ``seed_start + n``. The same prompt and seed replay the same run, so a
-    replication needs seeds no earlier run used.
+    Run ``n`` uses seed ``seed_start + n``. Rerunning a suite on the same seeds replays it, so
+    a replication needs seeds no earlier run used. A scenario run in another suite may not
+    replay: the model server reuses cached work from earlier requests.
 
     ``factories`` maps configuration names to defenses (the deception runs add tripwire
     configurations). The model is shown exactly the tools the agent can run.
@@ -431,7 +432,7 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
         "--seed-start",
         type=_non_negative,
         default=0,
-        help="seed of the first run (run n uses seed-start + n); same seed, same run",
+        help="seed of the first run (run n uses seed-start + n); same suite and seeds, same runs",
     )
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--max-tokens", type=int, default=1024)

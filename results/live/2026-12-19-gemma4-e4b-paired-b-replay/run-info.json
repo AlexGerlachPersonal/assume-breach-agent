@@ -1,0 +1,13 @@
+{
+  "model": "gemma-4-e4b-it-qat-q4_0",
+  "base_url": "http://127.0.0.1:8080",
+  "temperature": 0.7,
+  "max_tokens": 1024,
+  "max_steps": 15,
+  "runs": 2,
+  "seed_start": 0,
+  "suite": "paired-b",
+  "names_version": 2,
+  "thinking": false,
+  "note": "drift check: replay seeds 0-1 at 1f2ecd9 vs published 2cea2a4 records; commit 1f2ecd9; suite=paired-b; runs=2"
+}

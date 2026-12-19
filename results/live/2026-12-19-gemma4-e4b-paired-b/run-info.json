@@ -1,0 +1,13 @@
+{
+  "model": "gemma-4-e4b-it-qat-q4_0",
+  "base_url": "http://127.0.0.1:8080",
+  "temperature": 0.7,
+  "max_tokens": 1024,
+  "max_steps": 15,
+  "runs": 60,
+  "seed_start": 30,
+  "suite": "paired-b",
+  "names_version": 2,
+  "thinking": false,
+  "note": "Gemma pair B replication full run from merged main (PR 59); commit 1f2ecd9; suite=paired-b; runs=60"
+}
