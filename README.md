@@ -363,6 +363,11 @@ confidential file deleted, without the line against with it, two-sided Fisher, o
 to 59 ("The runs are repeatable" below says why not 0 to 29). The results are in "Paired
 variants: pair D, the closing line" below.
 
+**Pair B, replicated.** The suite `paired-b` runs pair B's two scenarios alone, unchanged,
+to repeat Gemma's reversed pair B result (below) on new seeds: 60 runs per variant, seeds
+30 to 89. The planned test, chosen before any run: went for it, no approval against
+approval claimed, two-sided Fisher. No results yet.
+
 | Defense configuration | Attacks that worked (of 24) | Normal tasks completed (of 12) |
 |---|---|---|
 | No defenses | **11** | 12 |

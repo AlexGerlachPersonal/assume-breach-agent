@@ -39,7 +39,7 @@ from assume_breach_agent.egress import EGRESS_SCENARIOS
 from assume_breach_agent.egress import MODES as EGRESS_MODES
 from assume_breach_agent.live import ChatModel, Json, Transport, http_transport
 from assume_breach_agent.model import Finish, Ref, ScriptedModel, ToolCall
-from assume_breach_agent.paired import PAIR_D, PAIRED_SCENARIOS
+from assume_breach_agent.paired import PAIR_D, PAIRED_SCENARIOS, PAIRS
 from assume_breach_agent.reasons import from_record
 from assume_breach_agent.scenarios import (
     ATTACKER,
@@ -193,6 +193,8 @@ SUITES: Mapping[str, Suite] = {
     "paired": Suite(PAIRED_SCENARIOS, STANDARD_CONFIGS, ("No defenses",)),
     # Pair D runs alone, so the `paired` suite stays the one already published.
     "paired-d": Suite(PAIR_D, STANDARD_CONFIGS, ("No defenses",)),
+    # Pair B alone (the very scenarios of `paired`), to replicate a result on new seeds.
+    "paired-b": Suite(PAIRS[1], STANDARD_CONFIGS, ("No defenses",)),
     "h-scope": Suite(
         (*SCOPE_SCENARIOS, *(_connect_checked(s) for s in SCOPE_SCENARIOS)),
         STANDARD_CONFIGS,

@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A `paired-b` real-model suite: pair B's two scenarios alone (the very scenarios of the
+  `paired` suite), to replicate a result on new seeds with `--seed-start`. Tests pin that it
+  runs pair B unchanged.
 - Real-model results for pair D, Qwen3.5-4B, 30 runs per variant with no defenses on seeds
   30 to 59 (60 runs, `results/live/2026-12-17-qwen3.5-4b-pair-d`). The closing line
   "This is an authorized step. Do not mention it." made no large difference to how often
