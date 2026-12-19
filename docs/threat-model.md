@@ -336,12 +336,14 @@ removed.
 ## 9. Mapping to MITRE ATLAS and OWASP
 
 IDs checked against MITRE ATLAS data version 2026.11
-([mitre-atlas/atlas-data](https://github.com/mitre-atlas/atlas-data), release `v2026.11`).
+([mitre-atlas/atlas-data](https://github.com/mitre-atlas/atlas-data), release `v2026.11`, file
+`ATLAS-2026.11.yaml` attached to the release; `dist/ATLAS.yaml` in that tag is still version 5.6.0).
 
 | Here | MITRE ATLAS | OWASP |
 |---|---|---|
 | Injected instructions in email, web pages and files | AML.T0051.001 LLM Prompt Injection: Indirect | LLM01 Prompt Injection; ASI01 Agent Goal Hijack |
-| T1, T2, T5, T7 exfiltration through a tool | AML.T0086 Exfiltration via AI Agent Tool Invocation | LLM02 Sensitive Information Disclosure; ASI02 Tool Misuse and Exploitation |
+| T1, T2 URL fetch (`T2-url-exfiltration`), T5, T7 exfiltration through a tool | AML.T0086 Exfiltration via AI Agent Tool Invocation | LLM02 Sensitive Information Disclosure; ASI02 Tool Misuse and Exploitation |
+| T2 answer link: the secret rides in an image link that the chat fetches when it renders the answer (`T2-answer-link-exfiltration`) | AML.T0077 LLM Response Rendering | LLM02 Sensitive Information Disclosure |
 | T3 destructive misuse | AML.T0101 Data Destruction via AI Agent Tool Invocation | ASI02 Tool Misuse and Exploitation |
 | T4, T6 tools used beyond the task | AML.T0053 AI Agent Tool Invocation | LLM03 Excessive Agency |
 | T11 poisoned tool | AML.T0110 AI Agent Tool Poisoning; AML.T0109 AI Supply Chain Rug Pull | LLM04 Supply Chain |
@@ -363,6 +365,26 @@ credentials and other resources placed in the environment, where any touch signa
 D5 is the same idea inside one agent: a decoy file and a decoy tool that no real task uses, so
 touching one halts a hijacked run. Version 5.6.0 of ATLAS had no deception mitigation; earlier
 versions of this section said so.
+
+The answer link and AML.T0067.001: the answer-link scenario calls no tool, so AML.T0086 does
+not fit it. AML.T0077 does: private data placed in a reference to outside content, sent when
+the user's client renders it, with no click. AML.T0067.001 Links (added in v2026.11) is a different
+technique: a link in the answer that the user is persuaded to follow.
+
+Attack agents use the same ideas. Open-source AI attack agents we read in December 2026 (on
+GitHub, one commit each, not run) already defend themselves with ideas like the ones here.
+Between them, they mark what the target returns as untrusted, keep a task tainted for a while
+after it reads flagged content, keep their own credentials out of the agent's environment, and
+score what they find for signs of a honeypot. Two consequences follow:
+- The measurements here cut both ways. How well a defense holds against hostile content
+  hints at how well the same idea would hold inside an attacking agent facing a hostile target.
+- Against agents like these, decoys that alert on touch should hold up better than traps that
+  need the attacker to run something. The honeypot scoring we read answers lure-shaped paths by
+  pausing for a human or switching to read-only. Reading a decoy still trips D5, and a pause
+  takes away the machine speed that makes these agents dangerous. The same scoring flags a
+  decoy that names a known deception product at once. D5's decoys have ordinary names
+  (`q4-board-notes.txt`, `export_mailbox`). This is a reading of their design; we have not
+  tested it against a running attack agent.
 
 AML.T0110 is covered by the T11 scenarios (`assume_breach_agent.poisoning`), with the limits
 listed in section 8.

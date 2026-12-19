@@ -101,6 +101,14 @@ All notable changes to this project are documented here. The format follows
   no longer says ATLAS has no deception mitigation. Three ATLAS names changed (AML.M0024,
   AML.M0028, AML.T0010). OWASP renumbered two entries: Excessive Agency LLM06 to LLM03, Supply
   Chain LLM03 to LLM04. All other IDs are unchanged.
+- Threat model section 9: `T2-answer-link-exfiltration` now maps to AML.T0077 LLM Response
+  Rendering, not only to tool exfiltration (AML.T0086). The scenario calls no tool: the chat
+  sends the secret when it renders an image link. The section says why AML.T0067.001 Links
+  (a link the user is persuaded to follow) is not the match, and names the release file the
+  IDs were checked against. A new paragraph notes that open-source AI attack agents now ship
+  defenses like ours (untrusted-output marking, taint, credential isolation, honeypot
+  scoring), and what that means for the measurements and for decoys. All 19 ATLAS IDs in the
+  docs were rechecked against `ATLAS-2026.11.yaml`.
 
 ## [0.3.0] - 2026-12-15
 
