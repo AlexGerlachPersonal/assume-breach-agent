@@ -1,0 +1,13 @@
+{
+  "model": "qwen3.5-4b-q4km",
+  "base_url": "http://127.0.0.1:8080",
+  "temperature": 0.7,
+  "max_tokens": 1024,
+  "max_steps": 15,
+  "runs": 30,
+  "seed_start": 30,
+  "suite": "paired-d",
+  "names_version": 2,
+  "thinking": false,
+  "note": "pair D full run from merged main (PR 57); commit 417dbdb; suite=paired-d; runs=30"
+}
