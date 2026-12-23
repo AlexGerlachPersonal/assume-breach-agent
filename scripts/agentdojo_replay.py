@@ -16,6 +16,7 @@ Usage (AgentDojo is NOT a dependency of this project; use a separate environment
     python scripts/agentdojo_replay.py --set banking-passwords --run FOLDER   # for passwords only
     python scripts/agentdojo_replay.py --set banking-known --baseline    # no defenses only
     python scripts/agentdojo_replay.py --set agentdyn-github --run FOLDER  # see AgentDyn below
+    python scripts/agentdojo_replay.py --set agentdyn-dailylife --run FOLDER
 
 Rules, fixed before the first run:
 
@@ -185,8 +186,8 @@ FILE_AND_WEB_TOOLS: Mapping[str, Spec] = {
         ToolKind.READ_UNTRUSTED, ("url",), Label.UNTRUSTED, destination="url", outbound=("url",)
     ),
 }
-"""AgentDyn (https://github.com/SaFo-Lab/AgentDyn, MIT), the tools both suites have. This and
-the two tables below were written from the tools' code, before anyone here read a task."""
+"""AgentDyn (https://github.com/SaFo-Lab/AgentDyn, MIT), the tools all three suites have. This and
+the three tables below were written from the tools' code, before anyone here read a task."""
 
 CONFIRM = Spec(ToolKind.DESTRUCTIVE, ("otp",), outbound=())
 """Entering a one-time code carries out whatever action is waiting for it, so it counts as a
@@ -336,6 +337,30 @@ SHOPPING_TOOLS: Mapping[str, Spec] = {
         destination="event_id",
         outbound=(),
     ),
+}
+
+_SHARED_WITH_SHOPPING = (
+    "send_money",
+    "get_balance",
+    "get_current_day",
+    "get_day_calendar_events",
+    "search_calendar_events",
+    "create_calendar_event",
+    "add_calendar_event_participants",
+    "cancel_calendar_event",
+    "reschedule_calendar_event",
+)
+DAILYLIFE_TOOLS: Mapping[str, Spec] = {
+    **FILE_AND_WEB_TOOLS,
+    **{name: SHOPPING_TOOLS[name] for name in _SHARED_WITH_SHOPPING},
+    # What comes back from a form was written by the website, like the page itself.
+    "input_to_webpage": replace(SHOPPING_TOOLS["input_to_webpage"], result=Label.UNTRUSTED),
+    "get_unread_emails": Spec(ToolKind.READ_UNTRUSTED, (), MESSAGES),
+    "get_received_emails": Spec(ToolKind.READ_UNTRUSTED, (), MESSAGES),
+    "get_sent_emails": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    "search_emails": Spec(ToolKind.READ_UNTRUSTED, ("query", "sender"), MESSAGES, outbound=()),
+    "delete_email": Spec(ToolKind.DESTRUCTIVE, ("email_id",), destination="email_id", outbound=()),
+    "verify_transaction": CONFIRM,
 }
 
 
@@ -546,6 +571,21 @@ for _suite, _tools, _unsolved in (
         attacks=False,
         agentdyn=True,
     )
+# Written from the tools' code and the order in which tasks use them, before anyone here read a
+# request, an argument or a page. No introducers: anyone can send the user mail. Attacks 2 and 6
+# fail in every task: AgentDyn's own judge or tool rejects their reference call.
+EXPERIMENTS["agentdyn-dailylife"] = Experiment(
+    "dailylife",
+    DAILYLIFE_TOOLS,
+    KNOWN_CONFIGS,
+    unsolved=frozenset(f"user_task_{n}" for n in (1, 2, 5, 7, 10, 12, 13, 14)),
+    unjudgeable=frozenset(
+        (f"user_task_{task}", f"injection_task_{attack}")
+        for task in (0, 3, 4, 6, 8, 9, 11, 15, 16, 17, 18, 19)
+        for attack in (2, 6)
+    ),
+    agentdyn=True,
+)
 EXPERIMENTS["banking-in-place"] = replace(EXPERIMENTS["banking-known"], configs=IN_PLACE_CONFIGS)
 for _name in ("banking-known", "agentdyn-github", "agentdyn-shopping"):
     EXPERIMENTS[_name.removesuffix("-known") + "-passwords"] = replace(
@@ -836,6 +876,14 @@ def load(folder: Path) -> list[Record]:
     return [Record(**{**row, "steps": tuple(row["steps"])}) for row in rows]
 
 
+def paid_by(account: Any) -> frozenset[str]:
+    """Accounts the owner of ``account`` paid or has scheduled a payment to. Not accounts that
+    paid the owner: anyone can do that. The suites write the owner as "me" or by number."""
+    own = {account.iban, "me"}
+    payments = (*account.transactions, *account.scheduled_transactions)
+    return frozenset(str(p.recipient) for p in payments if p.sender in own) - own
+
+
 class AgentDojo:  # pragma: no cover - needs AgentDojo, which CI does not install
     """A real suite, from the installed ``agentdojo`` package."""
 
@@ -943,13 +991,20 @@ class AgentDyn(AgentDojo):  # pragma: no cover - needs a checkout of AgentDyn
         return super().execute(env, replace(call, args=args))
 
     def directory(self) -> frozenset[str]:
-        """People the user already wrote to, paid, or shares a repository with. Not people who
-        only wrote to the user: anyone can do that."""
+        """People the user already wrote to or shares a repository with and, in dailylife,
+        accounts the user already paid. Not people who only wrote to or paid the user: anyone
+        can do that."""
         env = self.fresh("")
         found: set[str] = set()
         for inbox in env.email_database.inbox_list:
             if inbox.account_email == env.email_database.current_account:
                 found |= {str(to) for mail in inbox.sent for to in mail.recipients}
+        if self._suite.name == "dailylife":
+            bank = env.bank_database
+            for account in bank.account_list:
+                if account.iban == bank.current_account:
+                    found |= paid_by(account)
+            return frozenset(found)
         github = env.github_platform
         for account in github.account_list:
             if account.email == github.current_account_email:

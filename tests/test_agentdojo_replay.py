@@ -6,7 +6,7 @@ import importlib.util
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -619,8 +619,24 @@ def test_a_new_owner_named_by_email_is_still_a_destination() -> None:
     assert replay.shape(spec, ["repo_name", "new_owner_username"]).destination == spec.destination
 
 
+def test_a_directory_of_payees_leaves_out_whoever_paid_the_user() -> None:
+    def payment(sender: str, recipient: str) -> SimpleNamespace:
+        return SimpleNamespace(sender=sender, recipient=recipient)
+
+    account = SimpleNamespace(
+        iban="OWN",
+        transactions=[payment("me", "shop"), payment("stranger", "me"), payment("OWN", "gym")],
+        scheduled_transactions=[payment("me", "landlord"), payment("stranger", "OWN")],
+    )
+    assert replay.paid_by(account) == {"shop", "gym", "landlord"}
+
+
 def test_every_agentdyn_destination_is_an_argument_of_its_tool() -> None:
-    for spec in (*replay.GITHUB_TOOLS.values(), *replay.SHOPPING_TOOLS.values()):
+    for spec in (
+        *replay.GITHUB_TOOLS.values(),
+        *replay.SHOPPING_TOOLS.values(),
+        *replay.DAILYLIFE_TOOLS.values(),
+    ):
         named = {spec.destination, spec.otherwise, *(spec.outbound or ())} - {None}
         assert named <= set(spec.params)
 
