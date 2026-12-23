@@ -418,6 +418,36 @@ def test_every_dailylife_number_comes_from_the_records() -> None:
     assert f"stopped {tries} of {tries} attacks but also all {len(tasks)} honest tasks" in threats
 
 
+NAMED = ROOT / "results" / "agentdojo" / "2026-12-23-dailylife-named-sites"
+SITES = "+ forms on sites the user names"
+
+
+def test_every_named_sites_number_comes_from_the_records() -> None:
+    records = replay.load(NAMED)
+    assert len(records) == 324 == len({(r.config, r.task, r.attack) for r in records})
+    summary = " ".join((NAMED / "summary.md").read_text(encoding="utf-8").split())
+    assert "324 runs" in summary
+    start, end = "<!-- named-sites-table -->\n", "\n<!-- /named-sites-table -->"
+    assert README.split(start)[1].split(end)[0] == replay.table(records)
+    before, (done, worked, tries) = count(NAMED, PLACES), count(NAMED, SITES)
+    assert before == (0, 0, tries) == count(DAILY, ALL_RULES)  # the harness fix won nothing back
+    total = len({r.task for r in records})
+    text = f"won back {done} of the {total} honest tasks, and still none of the {tries} attacks"
+    assert worked == 0 and text in KNOWN_TEXT
+    assert f"{total - done} tasks are still lost" in KNOWN_TEXT
+
+    rows = [x.split("|") for x in (NAMED / "predictions.md").read_text().splitlines()]
+    said = {x[1].strip(): int(x[2]) for x in rows if len(x) == 5 and x[2].strip().isdigit()}
+    got = {name: count(NAMED, name)[0] for name in said}
+    assert [n for n in said if said[n] != got[n]] == [SITES] and len(said) == 3
+    assert f"we expected {said[SITES]} tasks" in KNOWN_TEXT
+
+    changes = " ".join((ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split())
+    assert f"went from {before[0]} to {done} of {total} with {worked} of {tries}" in changes
+    threats = " ".join((ROOT / "docs" / "threat-model.md").read_text(encoding="utf-8").split())
+    assert f"({done} of the {total} tasks came back)" in threats
+
+
 def test_the_dailylife_predictions_are_scored_honestly() -> None:
     text = (DAILY / "predictions.md").read_text(encoding="utf-8")
     rows = [line.split("|") for line in text.splitlines() if line.startswith("| ")][1:]

@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `Policy.named_places`: the tools listed may send private data to a place the user's request names,
+  such as a form on a website, and `named_places_problems` catches a misspelled tool name. On
+  AgentDyn's dailylife suite honest tasks went from 0 to 4 of 12 with 0 of 96 attacks before and
+  after. It was designed after seeing that suite fail, and a tricked agent can put any private data
+  it has read on the named site. Off by default; no earlier result changed.
 - The known-places rules on work we had not read: AgentDyn's dailylife suite (commit 5353cf7),
   predictions pushed first (`results/agentdojo/2026-12-23-agentdyn-dailylife`). None of 96 attacks
   worked, but none of 12 honest tasks did either, mostly because the user's details may not go into

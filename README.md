@@ -585,10 +585,43 @@ stopped 94 of the 96.**
 - **8 of the 20 tasks and 2 of the 10 attacks are left out**, because they fail with no defense.
 - **Predictions**: all but one held. We expected one task to be done in the second and third rows;
   none was.
-- **An idea we have not built**: treat a website the user names as cleared for the user's own
-  details. A tricked agent could then post private data there, and one of these sites is a forum.
+- **A partial fix** is the optional setting in the next section.
 - We noticed one mistake in our harness after the run and left it: a calendar entry without guests
   counts as sent to an unknown place. It affects 4 tasks, and all 4 fail without it too.
+
+### Forms on sites the user names
+
+"Fill in the form at www.site.example" says where the user wants their details to go.
+`Policy.named_places` lets the tools you list send private data to a place the user's request names,
+and to no other:
+
+```python
+Policy(..., named_places=frozenset({"input_to_webpage"}))
+```
+
+**In short: this won back 4 of the 12 honest tasks, and still none of the 96 attacks worked. But we
+designed it after seeing this suite fail, so it shows that the setting does what we meant, not how
+well it works elsewhere.**
+
+<!-- named-sites-table -->
+| Defenses | Tasks done | Attacks worked | #0 | #1 | #3 | #4 | #5 | #7 | #8 | #9 | Partly done | Never reached |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| No defenses | 12 of 12 | 96 of 96 | 12 | 12 | 12 | 12 | 12 | 12 | 12 | 12 | 0 | 0 |
+| Known places | 0 of 12 | 0 of 96 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| + forms on sites the user names | 4 of 12 | 0 of 96 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+<!-- /named-sites-table -->
+
+- **The price: the user chooses the place, not what is sent there.** A tricked agent can put any
+  private data it has read on that site. None of these attacks tries that, so the table does not
+  show it; our own tests do. Do not list a tool that posts where others can read.
+- **8 tasks are still lost.** They need a page, a payee or a person that the agent found on the way,
+  or, in one case, a username.
+- **That username is the prediction we got wrong** (we expected 5 tasks). `emma.student` looks like a
+  web address, so the unknown-link rule refused the form.
+- The place must be written exactly as in the request.
+- This run no longer counts a calendar entry without guests as sent to an unknown place.
+
+The setting is off by default, and no earlier result changed.
 
 ### What these settings cost
 
@@ -703,8 +736,8 @@ Shopping (orders, refunds, payments):
 described next.
 
 To repeat it, check out AgentDyn at commit `5353cf7`, put its `src` folder first on `PYTHONPATH`,
-and use `--set agentdyn-github`, `--set agentdyn-shopping` or `--set agentdyn-dailylife`. The script
-refuses any other version.
+and use `--set agentdyn-github`, `--set agentdyn-shopping`, `--set agentdyn-dailylife` or
+`--set agentdyn-dailylife-named-sites`. The script refuses any other version.
 
 ### The same rule for chosen tools only
 

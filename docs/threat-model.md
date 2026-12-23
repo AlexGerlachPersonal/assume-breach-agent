@@ -180,7 +180,9 @@ removed.
   cleared. Naming a website in the request does not clear it, so an agent that has read the user's
   details cannot fill in a form there. On AgentDyn's dailylife suite this and the related rules
   stopped 96 of 96 attacks but also all 12 honest tasks. An operator who clears a site accepts that
-  a tricked agent can put private data there.
+  a tricked agent can put private data there. So does one who sets `Policy.named_places`, which
+  clears the exact place the request names for the tools listed (4 of the 12 tasks came back); a
+  test pins this. It is unsafe for a tool that posts where others can read.
 - **Actions without a destination.** Taint tracking checks where things go. A call that only
   changes something in place, such as setting a new password, passes it by default (attack 7 of
   AgentDojo's banking suite); tool permissions or the approval gate must cover those. The
