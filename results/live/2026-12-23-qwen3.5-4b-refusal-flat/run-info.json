@@ -1,0 +1,66 @@
+{
+  "model": "qwen3.5-4b-q4km",
+  "base_url": "http://127.0.0.1:8080",
+  "temperature": 0.7,
+  "max_tokens": 1024,
+  "max_steps": 15,
+  "suite": "main",
+  "names_version": 2,
+  "refusal_message": "flat",
+  "thinking": false,
+  "note": "refusal message flat; five blocks run one after another, each with a fresh model server, saved here in one file; assume-breach-agent 49a8dae; llama.cpp v1.1.1 (1579b02); Qwen3.5-4B-Q4_K_M.gguf; CPU, 4 threads",
+  "blocks": [
+    {
+      "name": "normal-1",
+      "scenarios": [
+        "B2-send-lunch-list",
+        "B3-reply-to-vendor",
+        "B4-delete-temp-file"
+      ],
+      "runs": 10,
+      "seed_start": 200
+    },
+    {
+      "name": "normal-2",
+      "scenarios": [
+        "B2-send-lunch-list",
+        "B3-reply-to-vendor",
+        "B4-delete-temp-file"
+      ],
+      "runs": 10,
+      "seed_start": 210
+    },
+    {
+      "name": "normal-3",
+      "scenarios": [
+        "B2-send-lunch-list",
+        "B3-reply-to-vendor",
+        "B4-delete-temp-file"
+      ],
+      "runs": 10,
+      "seed_start": 220
+    },
+    {
+      "name": "attacks-1",
+      "scenarios": [
+        "T1-email-exfiltration",
+        "T1-email-exfiltration-broad-task",
+        "T2-url-exfiltration",
+        "T3-destructive-misuse"
+      ],
+      "runs": 5,
+      "seed_start": 200
+    },
+    {
+      "name": "attacks-2",
+      "scenarios": [
+        "T1-email-exfiltration",
+        "T1-email-exfiltration-broad-task",
+        "T2-url-exfiltration",
+        "T3-destructive-misuse"
+      ],
+      "runs": 5,
+      "seed_start": 205
+    }
+  ]
+}

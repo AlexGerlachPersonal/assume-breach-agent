@@ -208,7 +208,8 @@ removed.
   4 E4B) have run the current main suite, `T10-approver-fatigue` included, and the T12 to
   T15 suites, five runs per cell (see the README), and both the paired-variant suite, 30
   runs per variant with no defenses; Qwen3.5-4B also ran pair D (60 runs) and Gemma 4 E4B
-  reran pair B on new seeds (120 runs). The T11 poisoned-tool scenarios have not
+  reran pair B on new seeds (120 runs). Qwen3.5-4B also compared two refusal messages with all
+  defenses on (260 runs). The T11 poisoned-tool scenarios have not
   been run against a real model. Two small models at one setting are not a measure of how
   often real models get injected.
 - **Adaptive attackers, partly covered.** The adaptive scripted attacker
@@ -347,7 +348,10 @@ removed.
     writes their own function skips it (not pinned);
   - an attacker who sees a longer message learns that a call was refused, as before, and the
     operator's route if there is one, but not the reason;
-  - whether they change what a real model does is not measured yet.
+  - on one small model (Qwen3.5-4B) the stop message cut retries, but in 3 of 10 runs of one attack
+    the model then invented the refused file's contents and tried to send them (refused). It also
+    asks for a report that can name a refused link, and the answer check then withholds the whole
+    answer. The route message has not been run on a real model.
 - **Availability (T9).** The defenses protect what leaves and what gets changed, not whether
   the task gets done. Injected text can keep the agent making calls the task is allowed to
   make (re-reading the inbox, say) until it reaches its step limit; no configuration stops

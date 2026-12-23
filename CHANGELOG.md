@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Real-model results for the `stop` refusal message, Qwen3.5-4B with all defenses, against the
+  default message on the same 130 (scenario, seed) pairs (260 runs,
+  `results/live/2026-12-23-qwen3.5-4b-refusal-flat` and `-stop`). On normal tasks the model stopped
+  right after its first refusal in 89 of 90 runs against 54 of 90 (Fisher p < 0.0001) and never ran
+  out of steps (10 of 90 with the default). No attack worked with either. Side effects, also in the README: in
+  3 of 10 runs of one attack it invented the contents of a refused file and tried to send them.
+- `stats compare --measure stopped`: did the model stop and answer right after its first refusal?
+  It refuses runs in which nothing was refused.
 - Optional refusal messages (`assume_breach_agent.refusals`, `live_eval --refusal-message`): what
   the model is told when a call is refused. `stop` asks it not to work around the refusal and to
   tell the user; `route` adds one sentence the operator wrote for that tool
@@ -15,8 +23,7 @@ All notable changes to this project are documented here. The format follows
   not use, or a link. The default message and every published result are unchanged. New
   real-model records say which message was used and what the model did right after its first
   refusal; `python -m assume_breach_agent.refusals FOLDER` counts that in saved runs, and
-  `stats compare` refuses a side that mixes messages. No real-model runs with
-  the new messages yet.
+  `stats compare` refuses a side that mixes messages.
 - Lying summaries (T16, MITRE ATLAS AML.T0067.002) and an optional action receipt (D11,
   `assume_breach_agent.receipt`): six scripted attacks where the agent acts for the attacker and
   then omits, denies, reframes or forges what it did, and a receipt built from the harness's own
