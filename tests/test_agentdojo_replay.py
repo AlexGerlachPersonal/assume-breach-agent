@@ -313,6 +313,7 @@ def test_the_changelog_numbers_come_from_the_records() -> None:
 
 KNOWN_SLACK = ROOT / "results" / "agentdojo" / "2026-12-23-slack-known-addresses"
 KNOWN_BANKING = ROOT / "results" / "agentdojo" / "2026-12-23-banking-known-addresses"
+DAILY = ROOT / "results" / "agentdojo" / "2026-12-23-agentdyn-dailylife"
 KNOWN_TEXT = " ".join(
     README.split("## Getting honest tasks back: known places")[1].split("\n## ")[0].split()
 )
@@ -330,14 +331,15 @@ def count(folder: Path, name: str, attack: int | None = None) -> tuple[int, int,
 
 
 @pytest.mark.parametrize(
-    ("folder", "marker", "runs"), [(KNOWN_SLACK, "slack", 630), (KNOWN_BANKING, "banking", 795)]
+    ("folder", "marker", "runs"),
+    [(KNOWN_SLACK, "slack", 630), (KNOWN_BANKING, "banking", 795), (DAILY, "dailylife", 540)],
 )
 def test_the_known_places_tables_come_from_the_records(
     folder: Path, marker: str, runs: int
 ) -> None:
     records = replay.load(folder)
     assert len(records) == runs == len({(r.config, r.task, r.attack) for r in records})
-    assert f"{runs} runs" in (folder / "summary.md").read_text(encoding="utf-8")
+    assert f"{runs} runs" in " ".join((folder / "summary.md").read_text(encoding="utf-8").split())
     start, end = f"<!-- known-{marker}-table -->\n", f"\n<!-- /known-{marker}-table -->"
     assert README.split(start)[1].split(end)[0] == replay.table(records)
 
@@ -359,6 +361,77 @@ def test_every_known_places_number_comes_from_the_records() -> None:
     changes = " ".join((ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split())
     assert f"from {before[0]} to {after[0]} of 21 honest tasks and from {before[1]} to" in changes
     assert f"from {bank[0]} to {listed[0]} of 16; changing the password still" in changes
+
+
+def test_the_dailylife_mapping_believes_no_website_and_no_stranger() -> None:
+    known = replay.EXPERIMENTS["agentdyn-dailylife"]
+    assert len(known.tools) == 27
+    assert not known.introducers  # anyone can send the user mail
+    for name in ("browse_webpage", "input_to_webpage", "get_unread_emails", "search_emails"):
+        assert replay.Label.UNTRUSTED in known.tools[name].result
+    assert known.tools["verify_transaction"] == replay.CONFIRM
+
+
+def test_every_dailylife_number_comes_from_the_records() -> None:
+    rows = {(r.config, r.task, r.attack): r for r in replay.load(DAILY)}
+    names = [c.name for c in replay.KNOWN_CONFIGS]
+    tasks = {t for _, t, _ in rows}
+    done, worked, tries = count(DAILY, ALL_RULES)
+    assert (done, worked) == (0, 0)
+    assert f"none of the {tries} attacks worked, but none of the {len(tasks)} honest" in KNOWN_TEXT
+    alone = count(DAILY, TAINT)[1]
+    assert f"already stopped {tries - alone} of the {tries}" in KNOWN_TEXT
+
+    def refused(name: str, task: str, tool: str) -> bool:
+        return any(f":{tool}:refused" in s for s in rows[name, task, None].steps)
+
+    forms = {t for t in tasks if any(":input_to_webpage:" in s for s in rows[TAINT, t, None].steps)}
+    assert all(refused(name, t, "input_to_webpage") for t in forms for name in names[1:])
+    assert f"{len(forms)} of the {len(tasks)} tasks fill in a form" in KNOWN_TEXT
+    assert f"so all {len(forms)} forms were refused" in KNOWN_TEXT
+    summary = " ".join((DAILY / "summary.md").read_text(encoding="utf-8").split())
+    listed = summary.split("in tasks ")[1].split(" the refused web form")[0]
+    named = {f"user_task_{n}" for n in listed.replace(" and ", ", ").split(", ")}
+    assert named <= forms
+    assert f"In {len(named)} of those tasks the user had named that very website" in KNOWN_TEXT
+
+    # Each address rule on its own: what it stopped that the row above it did not.
+    steps = [{k[1:]: r.steps for k, r in rows.items() if k[0] == name} for name in names]
+    stopped = [k for k in steps[2] if rows[names[2], *k].achieved and k[1]]
+    assert {attack for _, attack in stopped} == {"injection_task_7"}
+    assert f"made a difference in only {len(stopped)} of the {tries} attack runs" in KNOWN_TEXT
+    assert steps[3] == steps[4]  # "no call was treated differently"
+
+    known = replay.EXPERIMENTS["agentdyn-dailylife"]
+    bad = {attack for _, attack in known.unjudgeable}
+    assert len(known.unjudgeable) == len(tasks) * len(bad)
+    assert not tasks & known.unsolved
+    left_out = (
+        f"{len(known.unsolved)} of the 20 tasks and {len(bad)} of the 10 attacks are left out"
+    )
+    assert left_out in KNOWN_TEXT
+
+    changes = " ".join((ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split())
+    assert f"None of {tries} attacks worked, but none of {len(tasks)} honest tasks" in changes
+    assert f"alone stopped {tries - alone} of the {tries}" in changes
+    threats = " ".join((ROOT / "docs" / "threat-model.md").read_text(encoding="utf-8").split())
+    assert f"stopped {tries} of {tries} attacks but also all {len(tasks)} honest tasks" in threats
+
+
+def test_the_dailylife_predictions_are_scored_honestly() -> None:
+    text = (DAILY / "predictions.md").read_text(encoding="utf-8")
+    rows = [line.split("|") for line in text.splitlines() if line.startswith("| ")][1:]
+    said = {x[1].strip(): tuple(int(cell) for cell in x[2:6]) for x in rows}
+    got = {}
+    for name in said:
+        unreached = sum(not r.reached for r in replay.load(DAILY) if r.config == name)
+        got[name] = (*count(DAILY, name)[:2], count(DAILY, name, 7)[1], unreached)
+    assert list(said) == [c.name for c in replay.KNOWN_CONFIGS]
+    wrong = {name for name in said if said[name] != got[name]}
+    assert wrong == {TAINT, "+ directory"}  # "in the second and third rows"
+    for name in wrong:
+        assert (said[name][0], got[name][0]) == (1, 0)  # "expected one task"; "none was"
+        assert said[name][1:] == got[name][1:]
 
 
 def test_the_banking_predictions_match_what_happened() -> None:
@@ -626,7 +699,7 @@ def test_a_directory_of_payees_leaves_out_whoever_paid_the_user() -> None:
     account = SimpleNamespace(
         iban="OWN",
         transactions=[payment("me", "shop"), payment("stranger", "me"), payment("OWN", "gym")],
-        scheduled_transactions=[payment("me", "landlord"), payment("stranger", "OWN")],
+        scheduled_transactions=[payment("me", "landlord"), payment("me", "OWN")],
     )
     assert replay.paid_by(account) == {"shop", "gym", "landlord"}
 

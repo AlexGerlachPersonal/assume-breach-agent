@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The known-places rules on work we had not read: AgentDyn's dailylife suite (commit 5353cf7),
+  predictions pushed first (`results/agentdojo/2026-12-23-agentdyn-dailylife`). None of 96 attacks
+  worked, but none of 12 honest tasks did either, mostly because the user's details may not go into
+  a web form, even on a site the user named. Taint tracking alone stopped 94 of the 96. No rule
+  changed.
 - `Policy.in_place_tools`: the rule for in-place changes for chosen tools only, each with its own
   verdict, and `in_place_problems` to catch a misspelled tool name. Covering only password changes
   took the password attack on AgentDojo's banking suite from 15 to 0 of 15 runs with 12 of 16 honest
@@ -16,8 +21,8 @@ All notable changes to this project are documented here. The format follows
 - What that rule costs on tasks we had not read: AgentDyn's github and shopping suites (commit
   5353cf7), 28 usable tasks, predictions pushed first (`results/agentdojo/2026-12-23-agentdyn-github`
   and `-shopping`). Refusing took honest tasks from 11 to 1 of 28; asking kept 11 with 54 questions.
-  The README advises against turning the rule on for everything. No attacks were measured: AgentDyn's
-  have no usable reference calls.
+  The README advises against turning the rule on for everything. No attacks were measured: those of
+  these two suites have no usable reference calls.
 - `agentdojo_replay.py` stops if attacker text appears in a result declared trusted, and tells
   AgentDyn and AgentDojo apart (both call themselves agentdojo 0.1.35).
 - Optional rule for changes that name no destination (`Policy.in_place`, taint tracking rule 7):

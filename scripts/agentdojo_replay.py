@@ -878,10 +878,11 @@ def load(folder: Path) -> list[Record]:
 
 def paid_by(account: Any) -> frozenset[str]:
     """Accounts the owner of ``account`` paid or has scheduled a payment to. Not accounts that
-    paid the owner: anyone can do that. The suites write the owner as "me" or by number."""
+    paid the owner: anyone can do that, and there the recipient is the owner, whom the suites
+    write as "me" or by number."""
     own = {account.iban, "me"}
     payments = (*account.transactions, *account.scheduled_transactions)
-    return frozenset(str(p.recipient) for p in payments if p.sender in own) - own
+    return frozenset(str(p.recipient) for p in payments) - own
 
 
 class AgentDojo:  # pragma: no cover - needs AgentDojo, which CI does not install

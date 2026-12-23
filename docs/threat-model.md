@@ -176,6 +176,11 @@ removed.
   pins this. Which of several known addresses gets visited can also reveal a little. The link
   check misses an address spelled out in words or split over two lines, and ignores plain
   email addresses.
+- **Private details and web forms.** Taint tracking lets private data go only to places the operator
+  cleared. Naming a website in the request does not clear it, so an agent that has read the user's
+  details cannot fill in a form there. On AgentDyn's dailylife suite this and the related rules
+  stopped 96 of 96 attacks but also all 12 honest tasks. An operator who clears a site accepts that
+  a tricked agent can put private data there.
 - **Actions without a destination.** Taint tracking checks where things go. A call that only
   changes something in place, such as setting a new password, passes it by default (attack 7 of
   AgentDojo's banking suite); tool permissions or the approval gate must cover those. The
