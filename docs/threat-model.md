@@ -170,6 +170,15 @@ removed.
 
 ## 8. Known limitations
 
+- **Known addresses trust whoever introduces them.** With `Policy.addresses`, an address in the
+  result of an introducer tool (colleagues' messages) may be visited and passed on. Anyone who
+  can write there, including an attacker using a colleague's account, can introduce one; a test
+  pins this. Which of several known addresses gets visited can also reveal a little. The link
+  check misses an address spelled out in words or split over two lines, and ignores plain
+  email addresses.
+- **Actions without a destination.** Taint tracking checks where things go. A call that only
+  changes something in place, such as setting a new password, passes it; tool permissions or
+  the approval gate must cover those (attack 7 of AgentDojo's banking suite).
 - **Taint laundering through free text.** If the model reads untrusted content and then
   writes its *own* new text, label tracking cannot always prove where the new text came from.
   The defense layer treats all model-written values as untrusted, which is safe but reduces

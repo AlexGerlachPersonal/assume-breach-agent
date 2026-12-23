@@ -8,6 +8,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Optional known-address rules for taint tracking (`Policy.addresses`, `AddressRule`,
+  `assume_breach_agent.addresses`): after reading untrusted text the agent may only visit
+  addresses the user, the operator or a trusted source introduced, and may not send text
+  containing any other. With a directory of the user's own people, AgentDojo's slack suite went
+  from 4 to 14 of 21 honest tasks and from 16 to 0 of 105 attacks. The rules were designed on
+  that suite. On banking, predicted before the run, the directory took honest tasks from 9 to
+  12 of 16; changing the password still worked in all 15 tries. Off by default; no earlier
+  result changed.
+- `ProposedCall.earlier`: the results a run has read so far, for defenses that need to know where
+  a value came from.
 - AgentDojo's slack suite (agentdojo 0.1.35, benchmark v1.2.2) replayed through the defenses with
   no model: 21 tasks and 5 attacks written by others, seven configurations, 882 runs
   (`scripts/agentdojo_replay.py`, `results/agentdojo/2026-12-23-slack-replay`). Taint tracking

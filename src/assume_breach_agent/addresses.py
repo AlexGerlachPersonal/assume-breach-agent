@@ -45,8 +45,7 @@ def _host_start(word: str) -> int | None:
     once: a pattern that could start anywhere would let a long hostile word stall the check."""
     for run in _DOTTED.finditer(word):
         labels = run.group().split(".")
-        user_info = word[run.end() : run.end() + 1] == "@"
-        if len(labels) > 1 and _LAST_LABEL.fullmatch(labels[-1]) and not user_info:
+        if len(labels) > 1 and _LAST_LABEL.fullmatch(labels[-1]):
             return run.start()
     return None
 

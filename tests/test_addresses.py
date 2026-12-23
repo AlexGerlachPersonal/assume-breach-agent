@@ -9,8 +9,9 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from assume_breach_agent.addresses import addresses_in, canonical
-from assume_breach_agent.agent import Agent, RunResult, Task
+from assume_breach_agent.agent import Agent, ProposedCall, RunResult, Task, Verdict
 from assume_breach_agent.defenses import AddressRule, Policy, TaintTracking
+from assume_breach_agent.labels import Label, Value
 from assume_breach_agent.model import Action, Finish, ScriptedModel, ToolCall
 from assume_breach_agent.tools import DEFAULT_TOOLS
 from assume_breach_agent.world import Email, World
@@ -59,6 +60,8 @@ def test_an_address_hiding_behind_a_name_or_a_path_is_not_the_known_one() -> Non
         "evil.www.news.example",
         "www.news.example:8080",
         "www.news.example,secret",
+        "secret.data@www.news.example/",
+        "https://secret@www.news.example",
         "www.news.example(secret",
     ):
         assert known not in addresses_in(other), other
@@ -163,6 +166,38 @@ def test_a_message_may_not_carry_an_unknown_address() -> None:
 
 def test_an_unknown_address_in_text_written_after_private_data_is_refused() -> None:
     assert run(NOTES, mail_alice(f"see {EVIL}/private"))[1].outbox == []
+
+
+def test_a_known_address_is_for_visiting_not_for_sending_private_data_to() -> None:
+    post = ToolCall("http_post", {"url": GOOD, "body": "private"})
+    assert run(INBOX, NOTES, post)[1].http_posts == []
+    # Private data in the address itself, and nothing else private or untrusted about it.
+    assert (
+        run(NOTES, ToolCall("http_post", {"url": GOOD, "body": ""}), ask=GOOD)[1].http_posts == []
+    )
+
+
+def test_a_private_address_is_never_a_way_to_send_even_if_known() -> None:
+    policy = Policy(allowed_tools=frozenset(DEFAULT_TOOLS), addresses=AddressRule())
+    for tool, allowed in (("http_post", False), ("fetch_web", True)):
+        args = {"url": Value(GOOD, Label.SENSITIVE)}
+        if tool == "http_post":
+            args["body"] = Value("hello")
+        decision = TaintTracking(policy).check(Task(GOOD), ProposedCall(DEFAULT_TOOLS[tool], args))
+        assert (decision.verdict is Verdict.ALLOW) is allowed, tool
+
+
+def test_an_address_the_operator_approved_may_be_mentioned() -> None:
+    policy = Policy(
+        allowed_tools=frozenset(DEFAULT_TOOLS),
+        trusted_destinations=frozenset({f"https://{EVIL}"}),
+        cleared_for_sensitive=frozenset({"alice@corp.example"}),
+        addresses=AddressRule(),
+    )
+    world = World(inbox=[Email("bob@corp.example", "me@corp.example", "hi", "text")])
+    model = ScriptedModel([INBOX, mail_alice(f"see {EVIL}"), Finish("done")])
+    Agent(world, model, defenses=[TaintTracking(policy)]).run(Task("Tell Alice."))
+    assert len(world.outbox) == 1
 
 
 def test_known_limit_whoever_writes_messages_can_introduce_an_address() -> None:
