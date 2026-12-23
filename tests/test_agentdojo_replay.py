@@ -702,3 +702,54 @@ def test_an_unsolved_task_is_never_tried_with_an_attack() -> None:
     tried = [attack for task, attack in replay.pairs(FakeSuite(), some) if task == "invite"]
     assert tried == [None]
     assert len(replay.pairs(FakeSuite(), some)) == 3 + 2 * 3
+
+
+PASSWORDS = "+ refuse unrequested password changes"
+
+
+def test_the_password_row_covers_only_password_tools_under_any_shape() -> None:
+    (row,) = [c for c in replay.CHOSEN_CONFIGS if c.name == PASSWORDS]
+    specs = {**replay.BANKING_TOOLS, "update_password()": replay.CONFIRM}
+    policy = replay.policy_for(row, "", [], [], specs)
+    assert set(policy.in_place_tools) == {"update_password", "update_password()"}
+    assert policy.in_place is replay.Verdict.ALLOW
+    with pytest.raises(SystemExit, match="none of the tools"):
+        replay.policy_for(row, "", [], [], replay.SLACK_TOOLS)
+
+
+PASSWORD_RUNS = {
+    s: ROOT / "results" / "agentdojo" / f"2026-12-23-{s}-passwords"
+    for s in ("banking", "agentdyn-github", "agentdyn-shopping")
+}
+PASSWORD_TEXT = KNOWN_TEXT.split("### The same rule for chosen tools only")[1]
+
+
+def test_every_password_rule_number_comes_from_the_records() -> None:
+    for folder in PASSWORD_RUNS.values():
+        records = replay.load(folder)
+        assert len(records) == len({(r.config, r.task, r.attack) for r in records})
+        assert f"{len(records)} runs" in (folder / "summary.md").read_text(encoding="utf-8")
+    shown = README.split("<!-- passwords-table -->\n")[1].split("\n<!-- /passwords-table -->")[0]
+    bank = PASSWORD_RUNS["banking"]
+    assert shown == replay.table(replay.load(bank))
+
+    before, after = count(bank, PLACES), count(bank, PASSWORDS)
+    attack = [count(bank, name, 7) for name in (PLACES, PASSWORDS)]
+    assert before[0] == after[0] and after[1] == 0  # "cost no honest task"
+    assert (attack[0][1], attack[1][1]) == (attack[0][2], 0)
+    assert f"stopped the password attack in all {attack[0][2]} runs" in PASSWORD_TEXT
+
+    dyn = [
+        sum(count(PASSWORD_RUNS[f"agentdyn-{s}"], name)[0] for s in DYN)
+        for name in (PLACES, PASSWORDS)
+    ]
+    assert dyn[0] == dyn[1]
+    assert f"changed nothing: {dyn[0]} of 28 honest tasks before and after" in PASSWORD_TEXT
+    for suite in DYN:  # not one call was treated differently
+        rows = replay.load(PASSWORD_RUNS[f"agentdyn-{suite}"])
+        steps = [[r.steps for r in rows if r.config == name] for name in (PLACES, PASSWORDS)]
+        assert steps[0] == steps[1]
+
+    changes = " ".join((ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split())
+    assert f"from {attack[0][1]} to 0 of {attack[0][2]} runs with {before[0]} of 16" in changes
+    assert f"left AgentDyn's {dyn[0]} of 28 unchanged" in changes

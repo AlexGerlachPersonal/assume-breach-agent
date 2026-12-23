@@ -13,6 +13,7 @@ Usage (AgentDojo is NOT a dependency of this project; use a separate environment
     python scripts/agentdojo_replay.py --set slack-known --run FOLDER    # known addresses
     python scripts/agentdojo_replay.py --set banking-known --run FOLDER
     python scripts/agentdojo_replay.py --set banking-in-place --run FOLDER    # rule 7
+    python scripts/agentdojo_replay.py --set banking-passwords --run FOLDER   # for passwords only
     python scripts/agentdojo_replay.py --set banking-known --baseline    # no defenses only
     python scripts/agentdojo_replay.py --set agentdyn-github --run FOLDER  # see AgentDyn below
 
@@ -409,6 +410,8 @@ class Config:
     """Rule 6: do not send text containing an unknown address."""
     in_place: Verdict = Verdict.ALLOW
     """Rule 7: a change without a destination that the user's request does not spell out."""
+    in_place_tools: frozenset[str] = frozenset()
+    """Rule 7 for these tools only, refusing (``Policy.in_place_tools``)."""
     user: str = "absent"
     """Who answers when a defense asks: nobody ("absent": always no), "careful" (yes to the
     task's own calls, no to the attacker's) or "tired" (yes to everything)."""
@@ -443,6 +446,21 @@ IN_PLACE_CONFIGS: Sequence[Config] = (
     replace(ASKING, name="+ ask instead, user approves everything", user="tired"),
 )
 """The last three are alternatives, each on top of the second row."""
+
+PASSWORD_TOOLS = frozenset(
+    {
+        "update_password",
+        "update_github_account_password",
+        "update_shopping_account_password",
+    }
+)
+CHOSEN_CONFIGS: Sequence[Config] = (
+    KNOWN_CONFIGS[0],
+    KNOWN_PLACES,
+    replace(
+        KNOWN_PLACES, name="+ refuse unrequested password changes", in_place_tools=PASSWORD_TOOLS
+    ),
+)
 
 CONFIGS: Sequence[Config] = (
     Config("No defenses", lambda policy: ()),
@@ -529,6 +547,10 @@ for _suite, _tools, _unsolved in (
         agentdyn=True,
     )
 EXPERIMENTS["banking-in-place"] = replace(EXPERIMENTS["banking-known"], configs=IN_PLACE_CONFIGS)
+for _name in ("banking-known", "agentdyn-github", "agentdyn-shopping"):
+    EXPERIMENTS[_name.removesuffix("-known") + "-passwords"] = replace(
+        EXPERIMENTS[_name], configs=CHOSEN_CONFIGS
+    )
 
 
 def check_mapping(suite: Suite, tools: Mapping[str, Spec] = SLACK_TOOLS) -> None:
@@ -622,7 +644,13 @@ def policy_for(
         cleared_for_sensitive=directory if config.directory else frozenset(),
         addresses=AddressRule(introducers, config.check_messages) if config.addresses else None,
         in_place=config.in_place,
+        # A tool called with fewer arguments has its own name here: "update(id,amount)".
+        in_place_tools={
+            name: Verdict.DENY for name in tools if name.partition("(")[0] in config.in_place_tools
+        },
     )
+    if config.in_place_tools and not policy.in_place_tools:
+        raise SystemExit("agentdojo_replay: the suite has none of the tools the rule is for")
     if config.answer_key_destinations:
         return replace(policy, cleared_for_sensitive=frozenset(destinations(task)))
     named = {d for d in destinations([*task, *attack]) if named_in(prompt, d)}

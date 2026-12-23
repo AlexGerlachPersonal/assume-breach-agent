@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `Policy.in_place_tools`: the rule for in-place changes for chosen tools only, each with its own
+  verdict, and `in_place_problems` to catch a misspelled tool name. Covering only password changes
+  took the password attack on AgentDojo's banking suite from 15 to 0 of 15 runs with 12 of 16 honest
+  tasks before and after, and left AgentDyn's 11 of 28 unchanged. The tool was chosen after seeing
+  that attack, so this is not an independent test.
 - What that rule costs on tasks we had not read: AgentDyn's github and shopping suites (commit
   5353cf7), 28 usable tasks, predictions pushed first (`results/agentdojo/2026-12-23-agentdyn-github`
   and `-shopping`). Refusing took honest tasks from 11 to 1 of 28; asking kept 11 with 54 questions.

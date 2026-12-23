@@ -80,6 +80,20 @@ class Policy:
     """Taint tracking rule 7: what to do with a change that names no place (a new password, a
     new amount) and was not spelled out in the user's request. ``ALLOW`` leaves the rule off,
     ``DENY`` refuses the change, ``NEEDS_APPROVAL`` asks a human about that one call."""
+    in_place_tools: Mapping[str, Verdict] = field(default_factory=dict)
+    """Rule 7 for single tools, by name; for these it replaces ``in_place``. A listed tool is
+    checked even if it names a destination. A misspelled name protects nothing, so check the
+    policy with ``in_place_problems`` when you build the agent."""
+
+
+def in_place_problems(policy: Policy, tools: Mapping[str, Tool]) -> list[str]:
+    """Why ``policy.in_place_tools`` would not do what it says; empty if it would. ``tools``:
+    every tool the agent has."""
+    return [
+        f"in_place_tools: the agent has no tool named {name!r}"
+        for name in policy.in_place_tools
+        if name not in tools
+    ]
 
 
 def named_in(request: str, value: str) -> bool:
@@ -208,7 +222,7 @@ class TaintTracking:
     6. Text written under untrusted or sensitive influence may not be sent if it contains
        an unknown web address, wherever it is sent.
 
-    And one only with ``Policy.in_place``:
+    And one only with ``Policy.in_place``, or for the tools in ``Policy.in_place_tools``:
 
     7. Once untrusted text was read, a change that names no destination needs every one of
        its values to appear in the user's request. The rules above check where things go; a
@@ -275,18 +289,16 @@ class TaintTracking:
                     reason = f"unknown web address in {', '.join(carrying)}"
                     return Decision(Verdict.DENY, self.name, reason)
 
-        if (
-            self.policy.in_place is not Verdict.ALLOW
-            and steerable
-            and destination is None
-            and Label.UNTRUSTED in call.context
-        ):
+        listed = tool.name in self.policy.in_place_tools
+        in_place = self.policy.in_place_tools.get(tool.name, self.policy.in_place)
+        covered = listed or (steerable and destination is None)
+        if in_place is not Verdict.ALLOW and covered and Label.UNTRUSTED in call.context:
             # Argument names only: the reason is logged, and a value may be a password.
             strange = [a for a, v in call.args.items() if not named_in(task.description, v.data)]
             if strange or not call.args:
                 what = f"new {', '.join(strange)}" if strange else "the change"
                 reason = f"{what} not in the user's request, chosen under untrusted influence"
-                return Decision(self.policy.in_place, self.name, reason)
+                return Decision(in_place, self.name, reason)
 
         return _allow(self.name)
 

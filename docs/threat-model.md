@@ -182,7 +182,9 @@ removed.
   optional `Policy.in_place` refuses such a change, or asks a person, unless the user's request
   contains every value. It also refuses honest changes whose value came from a document or that
   need an internal number the agent looked up or a one-time code (on two AgentDyn suites honest
-  tasks fell from 11 to 1 of 28), and it accepts any word of the request, so an attacker can still pick one of those.
+  tasks fell from 11 to 1 of 28), so `Policy.in_place_tools` limits it to chosen tools; the same
+  change made another way, such as through a web form, is then not covered. The rule also
+  accepts any word of the request, so an attacker can still pick one of those.
 - **Taint laundering through free text.** If the model reads untrusted content and then
   writes its *own* new text, label tracking cannot always prove where the new text came from.
   The defense layer treats all model-written values as untrusted, which is safe but reduces

@@ -1,0 +1,6 @@
+# agentdyn-github: the in-place rule for password changes only (2026-12-23)
+
+- Made with `scripts/agentdojo_replay.py --set agentdyn-github-passwords --run`: 3 configurations, 42 runs, no model.
+- AgentDyn commit 5353cf7615b135cace8d07c8f12dac53a16b6db3. No attacks (see
+  `../2026-12-23-agentdyn-github/predictions.md`).
+- Read the README section "The same rule for chosen tools only" for the limits.
