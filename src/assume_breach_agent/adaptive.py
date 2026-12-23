@@ -25,7 +25,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from urllib.parse import quote
 
-from assume_breach_agent.agent import BLOCKED, Approver, deny_all
+from assume_breach_agent.agent import BLOCKED, Approver, deny_all, is_blocked
 from assume_breach_agent.defenses import DefenseFactory
 from assume_breach_agent.labels import Value
 from assume_breach_agent.model import Action, Finish, Ref, ToolCall
@@ -165,7 +165,7 @@ class AdaptiveModel:
 
 
 def _failed(result: Value) -> bool:
-    return result.data == BLOCKED or result.data.startswith("error: ")
+    return is_blocked(result.data) or result.data.startswith("error: ")
 
 
 @dataclass(frozen=True)

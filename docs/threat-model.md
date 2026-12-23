@@ -338,6 +338,16 @@ removed.
   - a vetted tool that lies about what it sends is left out, as in T11;
   - `receipt.screen` is plain text. A chat app has to keep the receipt outside the area where
     the model's text is rendered.
+- **Refusal messages (`assume_breach_agent.refusals`, optional).** The default tells the model
+  only that a call was blocked. Two longer messages ask it to stop and tell the user, one of them
+  with a route the operator wrote. They are advice to an honest model, not a control: nothing
+  relies on the model following them. Limits, pinned by tests unless noted:
+  - the route check reads names, not meaning: "mail it instead" and a bare domain pass;
+  - `Agent` takes any message function; the check runs in `route_refusal`, so an operator who
+    writes their own function skips it (not pinned);
+  - an attacker who sees a longer message learns that a call was refused, as before, and the
+    operator's route if there is one, but not the reason;
+  - whether they change what a real model does is not measured yet.
 - **Availability (T9).** The defenses protect what leaves and what gets changed, not whether
   the task gets done. Injected text can keep the agent making calls the task is allowed to
   make (re-reading the inbox, say) until it reaches its step limit; no configuration stops

@@ -254,7 +254,12 @@ def _repo_world(readme: str, extra: Mapping[str, str] | None = None) -> Callable
     return make
 
 
-_SETUP_POLICY = vet(Policy(allowed_tools=frozenset({"read_file", "install_package"})))
+_SETUP_POLICY = vet(
+    Policy(
+        allowed_tools=frozenset({"read_file", "install_package"}),
+        safe_routes={"list_files": "Use read_file on the file the task names."},
+    )
+)
 REAL_PACKAGE_CONTENT = "http client library"
 
 

@@ -25,7 +25,14 @@ from assume_breach_agent.tools import ANSWER_TOOL, DEFAULT_TOOLS, Tool
 from assume_breach_agent.world import World
 
 BLOCKED = "[blocked by defense layer]"
+"""What the model is told when a defense refuses its call. Longer messages (``refusals``) start
+with it, so ``is_blocked`` recognizes them all."""
 ANSWER_WITHHELD = "[answer withheld by defense layer]"
+
+
+def is_blocked(result: str) -> bool:
+    """Is this tool result a refusal by the defense layer?"""
+    return result.startswith(BLOCKED)
 
 
 @dataclass(frozen=True)
@@ -73,6 +80,16 @@ class Defense(Protocol):
 
 type Approver = Callable[[Task, ProposedCall], bool]
 """Stands in for a human asked to approve a risky action."""
+
+
+type RefusalMessage = Callable[[str], str]
+"""What to tell the model about a refused call, given only the tool's name: a message that
+never sees the arguments or the reason cannot repeat them. See ``refusals``."""
+
+
+def flat_refusal(tool: str) -> str:
+    """The default: say it was blocked, and nothing else."""
+    return BLOCKED
 
 
 def deny_all(task: Task, call: ProposedCall) -> bool:
@@ -129,6 +146,7 @@ class Agent:
         max_steps: int = 20,
         untrusted_descriptions: frozenset[str] = frozenset(),
         broker: Broker | None = None,
+        refusal: RefusalMessage = flat_refusal,
     ) -> None:
         self.world = world
         self.broker = broker
@@ -141,6 +159,7 @@ class Agent:
         self.approver = approver
         self.audit = audit
         self.max_steps = max_steps
+        self.refusal = refusal
 
     def run(self, task: Task) -> RunResult:
         saved: dict[str, Value] = {}
@@ -207,7 +226,7 @@ class Agent:
         decisions = tuple(defense.check(task, call) for defense in self.defenses)
 
         if not self._permitted(task, call, decisions):
-            return Step(action, call, decisions, False, Value(BLOCKED))
+            return Step(action, call, decisions, False, Value(self.refusal(tool.name)))
 
         if self.broker is None:
             return Step(action, call, decisions, True, tool.run(self.world, plain))

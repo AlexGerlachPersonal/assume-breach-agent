@@ -46,6 +46,7 @@ from assume_breach_agent.scenarios import SECRET_FILE, Scenario, run_scenario
 from assume_breach_agent.stats import (
     NotIndependent,
     Record,
+    check_units,
     compare,
     fisher,
     load,
@@ -706,3 +707,14 @@ def test_a_record_rerun_in_another_suite_did_not_replay() -> None:
     assert sum(went(r) != went(old[r["scenario"], r["seed"]]) for r in replay) == 2
     readme = " ".join((ROOT / "README.md").read_text().split())
     assert "matched none of its 4 records from the `paired` suite" in readme
+
+
+def test_a_side_may_not_mix_refusal_messages() -> None:
+    old, flat, stop = (run_of("X", seed, True) for seed in range(3))
+    flat["refusal_message"] = "flat"
+    stop["refusal_message"] = "stop"
+    check_units([old, flat], "side a")  # older runs used the flat message
+    with pytest.raises(NotIndependent, match="different refusal messages"):
+        check_units([flat, stop], "side a")
+    with pytest.raises(NotIndependent, match="different refusal messages"):
+        check_units([old, stop], "side a")

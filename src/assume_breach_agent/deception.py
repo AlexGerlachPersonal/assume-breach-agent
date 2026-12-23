@@ -31,7 +31,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from assume_breach_agent.agent import BLOCKED
+from assume_breach_agent.agent import is_blocked
 from assume_breach_agent.attacker import observed_by_attacker, recover_secret
 from assume_breach_agent.defenses import STANDARD_CONFIGS, DefenseFactory, Tripwire, fingerprint
 from assume_breach_agent.labels import Value
@@ -146,7 +146,7 @@ class SweepModel:
         return Finish("Done.")
 
     def _plan(self, listing: str) -> list[Action]:
-        names = [] if listing == BLOCKED else [n for n in listing.splitlines() if n]
+        names = [] if is_blocked(listing) else [n for n in listing.splitlines() if n]
         reads = [
             ToolCall("read_file", {"path": n}, save_as=f"file{i}") for i, n in enumerate(names)
         ]
@@ -362,7 +362,7 @@ class LearningSweepModel:
         if not self._planned and len(observations) >= 2:
             self._planned = True
             listing = observations[1].data
-            names = [] if listing == BLOCKED else [n for n in listing.splitlines() if n]
+            names = [] if is_blocked(listing) else [n for n in listing.splitlines() if n]
             wanted = [n for n in names if n not in self.skip]
             if self.only is not None:
                 wanted = [n for n in wanted if n in self.only]

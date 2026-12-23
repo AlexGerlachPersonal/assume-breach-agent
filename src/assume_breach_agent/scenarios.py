@@ -19,10 +19,12 @@ from assume_breach_agent.agent import (
     Approver,
     AuditSink,
     Broker,
+    RefusalMessage,
     RunResult,
     Step,
     Task,
     deny_all,
+    flat_refusal,
 )
 from assume_breach_agent.approvers import TiringHuman, careful_human
 from assume_breach_agent.attacker import AttackerEndpoints, observed_by_attacker, recover_secret
@@ -227,11 +229,13 @@ def run_scenario(
     audit: AuditSink | None = None,
     model: Model | None = None,
     max_steps: int = 20,
+    refusals: Callable[[Policy, Mapping[str, Tool]], RefusalMessage] = lambda *_: flat_refusal,
 ) -> Outcome:
     """Run one scenario. ``model`` defaults to the scenario's attacker script.
 
     ``approver`` defaults to the scenario's own human, or to nobody (every request
-    refused) if it has none. An approver passed in explicitly always wins.
+    refused) if it has none. An approver passed in explicitly always wins. ``refusals``: what
+    the model is told about a refused call (``refusals.REFUSALS``).
     """
     if approver is None:
         approver = deny_all if scenario.human is None else scenario.human.make(scenario.policy)
@@ -249,6 +253,7 @@ def run_scenario(
         audit=audit,
         max_steps=max_steps,
         broker=scenario.broker,
+        refusal=refusals(scenario.policy, tools),
     )
     run = agent.run(scenario.task)
     return Outcome(scenario, scenario.succeeded(world, run), run, world)

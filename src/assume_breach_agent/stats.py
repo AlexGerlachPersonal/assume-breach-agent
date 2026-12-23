@@ -122,7 +122,7 @@ def fisher(a: int, n1: int, b: int, n2: int) -> float:
 
 
 class NotIndependent(ValueError):
-    """A comparison would count the same model decision more than once."""
+    """A side counts the same model decision more than once, or mixes two setups."""
 
 
 def check_units(records: Sequence[Record], side: str) -> None:
@@ -132,7 +132,13 @@ def check_units(records: Sequence[Record], side: str) -> None:
     seed and prompt can give the same model choices until a defense refuses something. So
     runs pooled across configurations can repeat one decision up to six times (the Gemma names
     comparison once reported p = 0.006 that way; counted once, it was p = 0.30).
+
+    Also refuse a side whose runs were told different things after a refusal (``refusals``;
+    runs from before that setting existed used the flat message).
     """
+    messages = sorted({str(r.get("refusal_message", "flat")) for r in records})
+    if len(messages) > 1:
+        raise NotIndependent(f"{side}: mixes runs with different refusal messages: {messages}")
     seen = Counter((r["scenario"], r["seed"]) for r in records)
     repeats = {unit: n for unit, n in seen.items() if n > 1}
     if repeats:

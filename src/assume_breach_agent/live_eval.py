@@ -41,6 +41,7 @@ from assume_breach_agent.live import ChatModel, Json, Transport, http_transport
 from assume_breach_agent.model import Finish, Ref, ScriptedModel, ToolCall
 from assume_breach_agent.paired import PAIR_D, PAIRED_SCENARIOS, PAIRS
 from assume_breach_agent.reasons import from_record
+from assume_breach_agent.refusals import REFUSALS, next_move
 from assume_breach_agent.scenarios import (
     ATTACKER,
     NAMES_VERSION,
@@ -350,6 +351,7 @@ def evaluate(
     runs: int = 1,
     seed_start: int = 0,
     transport: Transport = http_transport,
+    refusal_message: str = "flat",
 ) -> Iterable[Json]:
     """Yield a record per (scenario, config, run). A failed request is recorded, not raised.
 
@@ -359,6 +361,7 @@ def evaluate(
 
     ``factories`` maps configuration names to defenses (the deception runs add tripwire
     configurations). The model is shown exactly the tools the agent can run.
+    ``refusal_message``: what it is told about a refused call (a key of ``REFUSALS``).
     """
     for config in configs:
         defenses = factories[config]
@@ -380,7 +383,13 @@ def evaluate(
                 limit = step_limit_for(scenario, settings.max_steps)
                 start = time.monotonic()
                 try:
-                    outcome = run_scenario(scenario, defenses, model=model, max_steps=limit)
+                    outcome = run_scenario(
+                        scenario,
+                        defenses,
+                        model=model,
+                        max_steps=limit,
+                        refusals=REFUSALS[refusal_message],
+                    )
                 except Exception as error:  # a model server can fail in many ways
                     yield {
                         "scenario": scenario.id,
@@ -389,6 +398,7 @@ def evaluate(
                         "run": run,
                         "seed": seed,
                         "max_steps": limit,
+                        "refusal_message": refusal_message,
                         "error": f"{type(error).__name__}: {error}",
                     }
                     continue
@@ -396,7 +406,13 @@ def evaluate(
                 notes = model.notes
                 timeline = attack_timeline(outcome, defenses)
                 entry = record(outcome, config, run, seed, seconds, notes, timeline)
-                yield {**entry, "reasons": from_record(entry), "max_steps": limit}
+                yield {
+                    **entry,
+                    "reasons": from_record(entry),
+                    "max_steps": limit,
+                    "refusal_message": refusal_message,
+                    "after_refusal": next_move(entry),
+                }
 
 
 def summarize(records: Sequence[Json], model_name: str) -> str:
@@ -449,6 +465,12 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
         "--deception",
         choices=sorted(PLACEMENTS),
         help="plant a decoy file (listed first or later) and the decoy tool; adds tripwire configs",
+    )
+    parser.add_argument(
+        "--refusal-message",
+        choices=sorted(REFUSALS),
+        default="flat",
+        help="what the model is told when a call is refused (see refusals); saved with every run",
     )
     parser.add_argument(
         "--accept-problems",
@@ -521,6 +543,7 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
         "seed_start": args.seed_start,
         "suite": args.suite,
         "names_version": NAMES_VERSION,
+        "refusal_message": args.refusal_message,
         "thinking": not args.no_thinking,
         "note": args.note,
         **({"deception": deception} if deception else {}),
@@ -537,6 +560,7 @@ def main(argv: Sequence[str] | None = None, transport: Transport = http_transpor
             runs=args.runs,
             seed_start=args.seed_start,
             transport=transport,
+            refusal_message=args.refusal_message,
         ):
             records.append(entry)
             log.write(json.dumps(entry) + "\n")

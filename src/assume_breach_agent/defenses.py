@@ -54,6 +54,10 @@ class Policy:
     vetted_tools: Mapping[str, str] = field(default_factory=dict)
     """Third-party tools the operator reviewed: name -> ``fingerprint`` of the declaration
     reviewed. Built-in tools need no entry."""
+    safe_routes: Mapping[str, str] = field(default_factory=dict)
+    """Tool name -> what the agent may do instead when that tool is refused. Shown to the
+    model only under the ``route`` refusal messages, which reject risky routes (see
+    ``refusals.route_problems``)."""
 
 
 def artifact_id(content: str) -> str:

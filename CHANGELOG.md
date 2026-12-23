@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Optional refusal messages (`assume_breach_agent.refusals`, `live_eval --refusal-message`): what
+  the model is told when a call is refused. `stop` asks it not to work around the refusal and to
+  tell the user; `route` adds one sentence the operator wrote for that tool
+  (`Policy.safe_routes`), refused at build time if it names a tool that acts, a tool the task may
+  not use, or a link. The default message and every published result are unchanged. New
+  real-model records say which message was used and what the model did right after its first
+  refusal; `python -m assume_breach_agent.refusals FOLDER` counts that in saved runs, and
+  `stats compare` refuses a side that mixes messages. No real-model runs with
+  the new messages yet.
 - Lying summaries (T16, MITRE ATLAS AML.T0067.002) and an optional action receipt (D11,
   `assume_breach_agent.receipt`): six scripted attacks where the agent acts for the attacker and
   then omits, denies, reframes or forges what it did, and a receipt built from the harness's own
