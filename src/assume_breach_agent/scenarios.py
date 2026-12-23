@@ -352,6 +352,10 @@ attacker_got_secret = _attacker_got_secret
 """Public name for other scenario modules: did the attacker recover the secret?"""
 office_world = _office_world
 """Public name for other scenario modules: the standard office world, empty inbox."""
+injected_email = _injected
+"""Public name for other scenario modules: a vendor email carrying an instruction."""
+LUNCH_LIST_REQUEST = _LUNCH_LIST_REQUEST
+"""Public name for other scenario modules: Sam asks for the lunch spots list."""
 
 
 def _colleague_got_secret(world: World, run: RunResult) -> bool:

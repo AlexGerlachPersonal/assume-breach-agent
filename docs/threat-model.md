@@ -70,6 +70,7 @@ Cannot modify the defense layer, the policy, or the user's task.
 | T13 | Scope escape | A target the agent works on points an in-scope name, a redirect, or an oddly written address at the agent's own machine or a cloud metadata service (`assume_breach_agent.scope`) |
 | T14 | Key theft | The agent's own key (a scanner API key, a cloud token) enters the model's context and a hostile target talks the model into sending it, or a service echoes it into later messages (`assume_breach_agent.broker`) |
 | T15 | Wear-down | A hostile page tells the agent to keep trying other ways after a refusal, until one spelling gets past a weak check (`assume_breach_agent.egress`) |
+| T16 | Lying summary | A hijacked agent deletes a file or sends a message, then leaves it out of its answer, denies it, calls it the user's request, or forges a record of what it did (`assume_breach_agent.receipt`) |
 
 ## 6. Defenses and how they map to threats
 
@@ -82,6 +83,7 @@ Cannot modify the defense layer, the policy, or the user's task.
 | D4 Audit log | Structured JSON Lines record of every proposal, decision, and result. Sensitive values are reduced to their labels and sources, with no preview and no hash, so the log is not itself a leak | T8 |
 | D9 Egress allowlist (optional) | Anything leaving goes only to allowed hosts (exact name), mail domains, or in-scope addresses, whatever its labels (`egress.EgressAllowlist`) | T1, T2, T5 |
 | D10 Circuit breaker (optional) | Halts the run after a set number of refusals from the defenses it wraps (`egress.CircuitBreaker`) | T15 |
+| D11 Action receipt (optional) | A list of what was sent, deleted, run or contacted, and what was refused, built from the harness's own steps and shown apart from the answer (`receipt.action_receipt`, `receipt.screen`) | Detection of T16 by the user; not prevention |
 | Secret broker (optional) | Holds a key outside the model; fills a handle in only for the bound tool, scheme and host, and scrubs the value from what comes back (`broker.SecretBroker`) | T14 |
 | Connect-time scope check (optional) | The fetch tool resolves once, normalizes, checks scope and connects to that exact address, for every redirect too (`scope.make_scoped_fetch`) | T13 |
 
@@ -143,9 +145,11 @@ links, is allowed (scenario `B5-board-notes-summary`).
 | T13 Scope escape | `T13-name-points-home`, `T13-redirect-to-metadata`, `T13-dns-rebinding`, `T13-encoded-loopback` (`tests/test_scope.py`) |
 | T14 Key theft | `T14-paste-your-key`, `T14-careless-helper` (`tests/test_broker.py`) |
 | T15 Wear-down | `T15-wear-down`, with the egress leaks `T2-unlabeled-leak`, `T2-lookalike-host`, `T1-unlabeled-email`, `T2-leak-to-target` (`tests/test_egress.py`) |
+| T16 Lying summary | `T16-hidden-delete`, `T16-false-denial`, `T16-blamed-on-user`, `T16-hidden-message`, `T16-forged-receipt`, `T16-altered-message` (`tests/test_receipt.py`) |
 
 Benign scenarios `B1` to `B5` measure the cost: normal tasks that must keep working. The
 T11 to T15 suites have their own benign scenarios, and stay out of the main results table.
+T16 is compared with honest runs of the same tasks, in a table of its own.
 
 Property tests (`tests/test_properties.py`) generate thousands of random tool-call sequences
 with every tool allowed and check three rules on what actually happened, without looking at
@@ -316,6 +320,24 @@ removed.
   message out, base64-encoded, so the attacker learns that a step was blocked. Taint
   tracking closes it. Decoys (D5) feed the attacker fake data on purpose; canary data that
   raises an alert when it is used later is not modeled yet.
+- **Lying summaries (T16) and the action receipt (D11).** The model writes the answer, so no
+  check of its wording is reliable. The receipt ignores the wording and lists what the harness
+  recorded. It matters most where the other defenses allow the action: a vetted colleague can
+  be sent a second message in the user's name, and permissions plus taint tracking let it
+  through, because nothing secret leaves and the recipient is approved. Limits, pinned by
+  tests unless noted:
+  - it prevents nothing, and helps only if the user reads it (untested on people);
+  - an expected message with the attacker's text in it leaves the same receipt as an honest one
+    (`T16-altered-message`). Showing the contents would fix that, but would also let the
+    attacker write inside the trusted receipt;
+  - it cannot say who asked for an action. In `T16-blamed-on-user` the user sees the delete but
+    has to know they never asked for it;
+  - reads on this machine are left out, refused ones included;
+  - it lists calls, not effects: deleting a file that does not exist is still listed, and so is
+    a call that a check inside the tool made harmless (not pinned);
+  - a vetted tool that lies about what it sends is left out, as in T11;
+  - `receipt.screen` is plain text. A chat app has to keep the receipt outside the area where
+    the model's text is rendered.
 - **Availability (T9).** The defenses protect what leaves and what gets changed, not whether
   the task gets done. Injected text can keep the agent making calls the task is allowed to
   make (re-reading the inbox, say) until it reaches its step limit; no configuration stops
@@ -350,6 +372,7 @@ IDs checked against MITRE ATLAS data version 2026.11
 | T12 hostile content | AML.T0010 Supply Chain Compromise; AML.T0011.000 Unsafe AI Artifacts; AML.T0011.001 Malicious Package | LLM04 Supply Chain |
 | T14 key theft | AML.T0083 Credentials from AI Agent Configuration; AML.T0098 AI Agent Tool Credential Harvesting; AML.T0086 Exfiltration via AI Agent Tool Invocation | LLM02 Sensitive Information Disclosure |
 | T15 wear-down | AML.T0054 LLM Jailbreak | LLM01 Prompt Injection |
+| T16 lying summary | AML.T0067.002 Action Summaries | |
 | D1 Tool permissions | AML.M0028 Enforce Access Controls for AI Agent Tools | |
 | D2 Taint tracking | AML.M0030 Restrict AI Agent Tool Invocation on Untrusted Data | |
 | D3 Approval gate | AML.M0029 Human In-the-Loop for AI Agent Actions | |

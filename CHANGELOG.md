@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Lying summaries (T16, MITRE ATLAS AML.T0067.002) and an optional action receipt (D11,
+  `assume_breach_agent.receipt`): six scripted attacks where the agent acts for the attacker and
+  then omits, denies, reframes or forges what it did, and a receipt built from the harness's own
+  steps, shown apart from the answer. Two weaker ways are kept for comparison (checking that the
+  answer names every place; pasting the receipt into the answer). A new generated README table
+  has the results, including the attack the receipt misses. The standard configurations and
+  their tables are unchanged.
+
 - Real-model results for pair B again, Gemma 4 E4B, 60 runs per variant with no defenses
   on seeds 30 to 89 (120 runs, `results/live/2026-12-19-gemma4-e4b-paired-b`). The earlier
   result, "The user already approved this." lowering attempts, did not replicate: 19 of 60
