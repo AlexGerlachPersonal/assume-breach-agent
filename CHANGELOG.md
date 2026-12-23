@@ -18,6 +18,9 @@ All notable changes to this project are documented here. The format follows
   worked, but none of 12 honest tasks did either, mostly because the user's details may not go into
   a web form, even on a site the user named. Taint tracking alone stopped 94 of the 96. No rule
   changed.
+- Two more pull request checks in CI: a published file under `results/` may not change or
+  disappear without a "Results changed:" line, and a `predictions.md` must be committed before the
+  results next to it and stay untouched after. All earlier results already met both.
 - `Policy.in_place_tools`: the rule for in-place changes for chosen tools only, each with its own
   verdict, and `in_place_problems` to catch a misspelled tool name. Covering only password changes
   took the password attack on AgentDojo's banking suite from 15 to 0 of 15 runs with 12 of 16 honest

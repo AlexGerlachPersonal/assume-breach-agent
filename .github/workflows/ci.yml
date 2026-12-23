@@ -57,9 +57,10 @@ jobs:
         run: uv run mypy src tests scripts
       # Pull requests only: a src/ change needs a CHANGELOG entry and an "Effect on results:"
       # line, every description needs a "Docs checked:" line, and a p-value or range added to
-      # the docs needs a "Stats command:" line. The description is passed in the environment,
+      # the docs needs a "Stats command:" line. A published result that changes needs a "Results
+      # changed:" line, and predictions must be committed before their results. The description is passed in the environment,
       # never pasted into the script (template injection).
-      - name: CHANGELOG entry, Docs checked, Effect on results and Stats command lines
+      - name: Pull request rules (CHANGELOG, description lines, published results)
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

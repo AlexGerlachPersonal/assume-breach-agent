@@ -6,6 +6,7 @@ import importlib.util
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 
@@ -296,3 +297,113 @@ def test_ci_mode_refuses_an_unsourced_p_value(
         "Docs checked: README.\nStats command: python -m assume_breach_agent.stats compare",
     )
     assert check_pr.main(["--base", base]) == 0
+
+
+# Published evidence. Failure modes: a changed record passes unnoticed; a moved file hides the
+# deletion; predictions written with or after the results pass as "predicted first".
+
+
+@pytest.mark.parametrize("status", ["M", "D", "T"])
+@pytest.mark.parametrize("name", ["results.jsonl", "predictions.md", "run-info.json"])
+def test_changing_a_published_result_needs_a_reason(status: str, name: str) -> None:
+    changes = [("A", "results/live/new/results.jsonl"), (status, f"results/live/old/{name}")]
+    problem = check_pr.results_line_problem(changes, "Docs checked: none.")
+    assert problem is not None and f"results/live/old/{name}" in problem
+    assert check_pr.results_line_problem(changes, "Results changed: old/, a wrong seed.") is None
+    for empty in ("Results changed:", "Results changed: <which and why>", None):
+        assert check_pr.results_line_problem(changes, empty)
+
+
+def test_new_results_summaries_and_other_files_need_no_reason() -> None:
+    changes = [
+        ("A", "results/live/new/results.jsonl"),
+        ("M", "results/live/old/summary.md"),
+        ("M", "docs/results/x.md"),
+    ]
+    assert check_pr.results_line_problem(changes, None) is None
+
+
+def test_the_unedited_template_does_not_excuse_a_changed_result() -> None:
+    template = (SCRIPT.parent.parent / ".github" / "pull_request_template.md").read_text()
+    assert "Results changed:" in template
+    assert check_pr.results_line_problem([("M", "results/a/results.jsonl")], template)
+
+
+RUN = "results/run"
+
+
+@pytest.fixture
+def history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., int]:
+    """Commits each step (file name -> text, or None to delete), then runs the CI check on
+    all but the first step."""
+
+    def check(*steps: dict[str, str | None], body: str = "Docs checked: none.") -> int:
+        repo = tmp_path / "r"
+        (repo / RUN).mkdir(parents=True)
+        _git(tmp_path, "init", "-q", str(repo))
+        for key, value in (("email", "t@example.invalid"), ("name", "t")):
+            _git(repo, "config", f"user.{key}", value)
+        _git(repo, "config", "commit.gpgsign", "false")
+        _git(repo, "commit", "-q", "--allow-empty", "-m", "start")
+        for number, step in enumerate(steps):
+            for name, text in step.items():
+                path = repo / RUN / name
+                if text is None:
+                    path.unlink()
+                else:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(text)
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-q", "--allow-empty", "-m", f"step {number}")
+        monkeypatch.chdir(repo)
+        monkeypatch.setenv("PR_BODY", body)
+        return int(check_pr.main(["--base", f"HEAD~{len(steps) - 1}"]))
+
+    return check
+
+
+SAID, GOT = {"predictions.md": "12 of 12"}, {"results.jsonl": "{}"}
+EXCUSE = "Docs checked: none.\nResults changed: predictions.md, a typo."
+
+
+def test_predictions_committed_before_the_results_pass(history: Callable[..., int]) -> None:
+    assert history({}, SAID, {"predictions.md": "11 of 12"}, GOT) == 0
+
+
+def test_predictions_published_earlier_pass(history: Callable[..., int]) -> None:
+    assert history(SAID, GOT) == 0
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [
+        ({}, {**SAID, **GOT}),  # in one commit
+        ({}, GOT, SAID),
+        ({}, SAID, GOT, {"predictions.md": "0 of 12"}),
+        (GOT, SAID),  # results already published
+        # Deleting and adding the results again does not make the predictions early.
+        ({}, GOT, {"results.jsonl": None}, SAID, GOT),
+        # Edited after the results and put back: the diff does not show the file at all.
+        (SAID, GOT, {"predictions.md": "0 of 12"}, SAID),
+    ],
+)
+def test_predictions_that_do_not_come_first_are_refused(
+    history: Callable[..., int], steps: tuple[dict[str, str | None], ...]
+) -> None:
+    assert history(*steps, body=EXCUSE) == 1  # and no line in the description excuses it
+
+
+def test_a_folder_with_only_one_of_the_two_passes(history: Callable[..., int]) -> None:
+    assert history({}, GOT, {"other/predictions.md": "a plan"}) == 0
+
+
+def test_moving_a_published_result_counts_as_deleting_it(history: Callable[..., int]) -> None:
+    move = {"results.jsonl": None, "moved/results.jsonl": "{}"}
+    assert history(GOT, move) == 1
+    moved = [("A", f"{RUN}/moved/results.jsonl"), ("D", f"{RUN}/results.jsonl")]
+    assert check_pr._changes("HEAD~1") == moved
+
+
+def test_a_changed_result_passes_with_a_reason(history: Callable[..., int]) -> None:
+    changed = {"results.jsonl": "{} "}
+    assert history(GOT, changed, body="Docs checked: none.\nResults changed: a wrong seed.") == 0

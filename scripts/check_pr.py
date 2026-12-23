@@ -7,8 +7,14 @@
 3. A ``src/`` change needs an ``Effect on results:`` line: which way the numbers moved.
 4. A p-value or range added to any Markdown file needs a ``Stats command:`` line naming the
    command that printed it (``assume_breach_agent.stats`` or ``analyze_live.py``).
+5. Published results stay as they were: changing or deleting a file under ``results/`` needs a
+   ``Results changed:`` line saying why. A folder's ``summary.md`` is exempt: it is where
+   corrections go.
+6. Predictions come first: a ``predictions.md`` must be committed before the ``results.jsonl``
+   next to it, and may not be touched after. This shows the order of commits. It cannot show
+   that nobody ran the experiment before writing the predictions.
 
-CI runs all four on pull requests (the description arrives in ``PR_BODY``, never pasted into a
+CI runs all six on pull requests (the description arrives in ``PR_BODY``, never pasted into a
 shell script). Locally, ``--local`` runs the first against ``origin/main``.
 
 Usage: python3 scripts/check_pr.py --base SHA   |   python3 scripts/check_pr.py --local
@@ -104,6 +110,60 @@ def stats_line_problem(added: Iterable[str], body: str | None) -> str | None:
     return None
 
 
+RESULTS_LINE = re.compile(
+    r"^[ \t]*(?:[-*][ \t]*)?\**Results changed:?\**:?[ \t]*([^\s:*<].*)$", re.MULTILINE
+)
+"""A line of its own: "Results changed: <which published files, and why>"."""
+
+
+def results_line_problem(changes: Iterable[tuple[str, str]], body: str | None) -> str | None:
+    """``changes``: git's status letter and the path of each changed file. New files are fine."""
+    touched = [
+        path
+        for status, path in changes
+        if path.startswith("results/") and status != "A" and not path.endswith("/summary.md")
+    ]
+    if touched and RESULTS_LINE.search(body or "") is None:
+        return (
+            f"{len(touched)} published result file(s) changed or deleted (first: {touched[0]}) "
+            "but the description has no 'Results changed:' line saying why"
+        )
+    return None
+
+
+PREDICTIONS, RESULTS = "predictions.md", "results.jsonl"
+
+
+def prediction_folders(changes: Iterable[tuple[str, str]]) -> list[str]:
+    """Result folders whose predictions or records this pull request touches."""
+    split = (path.rpartition("/") for _, path in changes if path.startswith("results/"))
+    return sorted({folder for folder, _, name in split if name in (PREDICTIONS, RESULTS)})
+
+
+def late_predictions_problem(folder: str) -> str | None:
+    """Reads the history of the checked-out commit, so it needs a full clone."""
+    # Oldest first: a file deleted and added again still counts from its first appearance.
+    added = _git("log", "--reverse", "--diff-filter=A", "--format=%H", "--", f"{folder}/{RESULTS}")
+    if not added:
+        return None
+    # Every commit except the ones that came before the results.
+    late = _git(
+        "log", "--format=%h", "HEAD", "--not", f"{added[0]}^@", "--", f"{folder}/{PREDICTIONS}"
+    )
+    if late:
+        return (
+            f"{folder}/{PREDICTIONS} was written or changed in {late[-1]}, not before its results "
+            f"({added[0][:7]}): commit predictions first, and put corrections in summary.md"
+        )
+    return None
+
+
+def _changes(base: str) -> list[tuple[str, str]]:
+    # Without rename detection a moved file shows as deleted and added.
+    lines = _git("diff", "--no-renames", "--name-status", f"{base}...HEAD")
+    return [(status, path) for status, _, path in (line.partition("\t") for line in lines)]
+
+
 def _git(*args: str) -> list[str]:
     git = shutil.which("git")
     if git is None:
@@ -124,7 +184,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         changed += _git("ls-files", "--others", "--exclude-standard")
         problems = [changelog_problem(changed)]
     else:
-        changed = _git("diff", "--name-only", f"{args.base}...HEAD")
+        changes = _changes(args.base)
+        changed = [path for _, path in changes]
         body = os.environ.get("PR_BODY")
         added = added_lines(_git("diff", "-U0", f"{args.base}...HEAD", "--", "*.md"))
         problems = [
@@ -132,6 +193,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             docs_line_problem(body),
             effect_line_problem(changed, body),
             stats_line_problem(added, body),
+            results_line_problem(changes, body),
+            *(late_predictions_problem(folder) for folder in prediction_folders(changes)),
         ]
     found = [p for p in problems if p is not None]
     for problem in found:

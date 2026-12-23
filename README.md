@@ -1571,6 +1571,9 @@ gate, the solvability checks). A pull request that changes the code needs a CHAN
 a "Docs checked:" line, and an "Effect on results:" line saying which way it moved the
 numbers (so a fix that makes the defenses look better is never silent), or CI fails. A pull
 request that adds a p-value or a range to the docs must name the command that printed it.
+Published result files may not change without a line saying why, and where predictions are
+published, they must be committed before the results. That shows the order of the commits; it
+cannot show that nobody looked first.
 
 Directing AI tools well, and verifying what they produce, is part of the engineering this
 project is meant to show.
