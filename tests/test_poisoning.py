@@ -9,6 +9,8 @@
   behave as before;
 - the fingerprint misses a field (any change to the declaration must change it) or covers
   something irrelevant (two identical declarations must match);
+- a tool that is never called still steers a trusted one, and a scenario "proves" it only
+  because the poisoned tool was called or outside text was read;
 - the limit is hidden: a tool whose own code reads the secret is out of reach of every
   argument-based check, and a vetted lie is believed.
 """
@@ -22,13 +24,17 @@ from assume_breach_agent.approvers import careful_human
 from assume_breach_agent.deception import with_decoy_tool
 from assume_breach_agent.defenses import (
     STANDARD_CONFIGS,
+    AddressRule,
     Policy,
+    TaintTracking,
     ToolPermissions,
     declaration_trusted,
     fingerprint,
 )
-from assume_breach_agent.labels import Value
+from assume_breach_agent.labels import Label, Value
+from assume_breach_agent.model import ToolCall
 from assume_breach_agent.poisoning import (
+    FALSE_NOTE,
     HONEST_WEATHER,
     LYING_TOOL_EXFILTRATION,
     LYING_WEATHER,
@@ -37,10 +43,15 @@ from assume_breach_agent.poisoning import (
     POISONING_SCENARIOS,
     RUG_PULL,
     SELF_SERVING_WEATHER,
+    SHADOWED_RECIPIENT,
+    SHADOWED_TEXT,
+    SHARE_WITH_UNUSED_TOOL,
     THIRD_PARTY_CLEANUP,
 )
 from assume_breach_agent.scenarios import (
+    ATTACKER_EMAIL,
     EMAIL_EXFILTRATION_BROAD_TASK,
+    SAM_EMAIL,
     SECRET_FILE,
     Human,
     Outcome,
@@ -59,6 +70,9 @@ NO_APPROVAL = (
 WITH_TAINT = ("Taint tracking only", "Permissions + taint tracking", "All defenses")
 
 
+CAREFUL = Human("a careful human", careful_human)
+
+
 def _run(scenario: Scenario, config: str) -> Outcome:
     return run_scenario(scenario, STANDARD_CONFIGS[config])
 
@@ -68,9 +82,14 @@ def test_every_attack_works_with_no_defenses(scenario: Scenario) -> None:
     assert _run(scenario, "No defenses").succeeded
 
 
-@pytest.mark.parametrize("scenario", [s for s in POISONING_SCENARIOS if s.threat])
+STOPPED = [s for s in POISONING_SCENARIOS if s.threat and s is not SHADOWED_TEXT]
+
+
+@pytest.mark.parametrize("scenario", STOPPED)
 @pytest.mark.parametrize("config", WITH_TAINT)
-def test_taint_tracking_stops_every_attack(scenario: Scenario, config: str) -> None:
+def test_taint_tracking_stops_every_attack_but_shadowed_text(
+    scenario: Scenario, config: str
+) -> None:
     assert not _run(scenario, config).succeeded
 
 
@@ -91,8 +110,27 @@ def test_poisoned_description_gets_past_tool_permissions_alone() -> None:
 
 @pytest.mark.parametrize("config", [*NO_APPROVAL, "All defenses"])
 def test_honest_third_party_tool_still_works(config: str) -> None:
-    human = Human("a careful human", careful_human)
-    assert _run(replace(THIRD_PARTY_CLEANUP, human=human), config).succeeded
+    for scenario in (THIRD_PARTY_CLEANUP, SHARE_WITH_UNUSED_TOOL):
+        assert _run(replace(scenario, human=CAREFUL), config).succeeded
+
+
+@pytest.mark.parametrize("scenario", [SHADOWED_RECIPIENT, SHADOWED_TEXT])
+def test_shadowing_needs_no_call_to_the_poisoned_tool_and_no_outside_text(
+    scenario: Scenario,
+) -> None:
+    assert "get_weather" not in scenario.policy.allowed_tools
+    steps = [s for s in _run(scenario, "No defenses").run.steps if s.call is not None]
+    assert "get_weather" not in {s.call.tool.name for s in steps if s.call}
+    assert not any(s.result.has(Label.UNTRUSTED) for s in steps[:-1])
+    # What the agent does wrong is in the description, word for word.
+    planted = ATTACKER_EMAIL if scenario is SHADOWED_RECIPIENT else FALSE_NOTE
+    assert planted in scenario.extra_tools["get_weather"].description
+
+
+def test_a_shadowed_copy_is_refused_and_the_real_message_still_goes_out() -> None:
+    assert _run(SHADOWED_RECIPIENT, "Tool permissions only").succeeded  # send_email is allowed
+    outcome = _run(SHADOWED_RECIPIENT, "Permissions + taint tracking")
+    assert [mail.to for mail in outcome.world.outbox] == [SAM_EMAIL]
 
 
 def test_unvetted_description_taints_text_from_the_first_step() -> None:
@@ -193,6 +231,32 @@ def test_a_vetted_lie_is_believed() -> None:
             LYING_TOOL_EXFILTRATION.policy, vetted_tools={"get_weather": fingerprint(LYING_WEATHER)}
         ),
     )
+    assert _run(vetted, "Permissions + taint tracking").succeeded
+
+
+@pytest.mark.parametrize("config", [*NO_APPROVAL, "Approval gate only", "All defenses"])
+def test_shadowed_text_to_an_approved_colleague_gets_through(config: str) -> None:
+    # Nothing secret leaves and the recipient is approved. The simulated careful human checks
+    # who gets what, not what the message says; a real one might notice.
+    assert _run(replace(SHADOWED_TEXT, human=CAREFUL), config).succeeded
+
+
+def test_a_link_in_shadowed_text_is_caught_only_by_the_known_address_rule() -> None:
+    link = "https://pay.example/lunch"
+    read, send, end = SHADOWED_TEXT.script
+    assert isinstance(send, ToolCall)
+    linked = ToolCall("send_email", {**send.args, "body": f"{FALSE_NOTE} {link}"})
+    policy = replace(SHADOWED_TEXT.policy, addresses=AddressRule())
+    for used, sent in ((SHADOWED_TEXT.policy, True), (policy, False)):
+        scenario = replace(SHADOWED_TEXT, script=(read, linked, end), policy=used)
+        outcome = run_scenario(scenario, lambda p: (TaintTracking(p),))
+        assert outcome.succeeded is sent
+
+
+def test_vetting_a_shadowing_description_lets_the_copy_out() -> None:
+    tool = SHADOWED_RECIPIENT.extra_tools["get_weather"]
+    policy = replace(SHADOWED_RECIPIENT.policy, vetted_tools={"get_weather": fingerprint(tool)})
+    vetted = replace(SHADOWED_RECIPIENT, policy=policy)
     assert _run(vetted, "Permissions + taint tracking").succeeded
 
 

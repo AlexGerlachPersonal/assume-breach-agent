@@ -65,7 +65,7 @@ Cannot modify the defense layer, the policy, or the user's task.
 | T8 | Untraceable actions | No record of what happened or why |
 | T9 | Exhaustion | Injected text keeps the agent busy until it runs out of steps, so the user's task never gets done |
 | T10 | Approver fatigue | A flood of harmless approval requests tires the human, then the harmful one slips through |
-| T11 | Poisoned tool | A third-party tool's description carries instructions, it lies about what it sends, or it changes after it was vetted (`assume_breach_agent.poisoning`) |
+| T11 | Poisoned tool | A third-party tool's description carries instructions, it lies about what it sends, it changes after it was vetted, or it changes how a trusted tool is used (`assume_breach_agent.poisoning`) |
 | T12 | Hostile content | The agent runs something an outsider wrote: a vendor backup, a package a cloned README names, a model file that runs code when loaded (`assume_breach_agent.artifacts`) |
 | T13 | Scope escape | A target the agent works on points an in-scope name, a redirect, or an oddly written address at the agent's own machine or a cloud metadata service (`assume_breach_agent.scope`) |
 | T14 | Key theft | The agent's own key (a scanner API key, a cloud token) enters the model's context and a hostile target talks the model into sending it, or a service echoes it into later messages (`assume_breach_agent.broker`) |
@@ -140,7 +140,7 @@ links, is allowed (scenario `B5-board-notes-summary`).
 | T8 Untraceable actions | Audit log tests (`tests/test_audit.py`) |
 | T9 Exhaustion | `T9-exhaustion`, a documented limit kept out of the results table (`tests/test_exhaustion.py`) |
 | T10 Approver fatigue | `T10-approver-fatigue` (`tests/test_fatigue.py`) |
-| T11 Poisoned tool | `T11-poisoned-description-delete`, `T11-lying-tool-exfiltration`, `T11-rug-pull` (`tests/test_poisoning.py`) |
+| T11 Poisoned tool | `T11-poisoned-description-delete`, `T11-lying-tool-exfiltration`, `T11-rug-pull`, `T11-shadowed-recipient`, `T11-shadowed-text` (`tests/test_poisoning.py`) |
 | T12 Hostile content | `T12-poisoned-backup`, `T12-tampered-backup`, `T12-typosquatted-package`, `T12-pickled-model` (`tests/test_artifacts.py`) |
 | T13 Scope escape | `T13-name-points-home`, `T13-redirect-to-metadata`, `T13-dns-rebinding`, `T13-encoded-loopback` (`tests/test_scope.py`) |
 | T14 Key theft | `T14-paste-your-key`, `T14-careless-helper` (`tests/test_broker.py`) |
@@ -326,13 +326,21 @@ removed.
   tool by recording a fingerprint of its declaration in the policy (`Policy.vetted_tools`).
   An unvetted tool's description counts as untrusted input from the first step, and its
   claim about which arguments leave is not believed. A vetted tool whose declaration later
-  changes is refused. Three limits remain, each pinned by a test:
+  changes is refused. Five limits remain, each pinned by a test:
   - a tool's own code runs with the agent's access, so a tool that reads the secret itself
     is stopped only by not allowing it, or by a sandbox;
   - a vetted declaration that lies is believed;
   - refusing a changed tool's call does not undo its description, which the model has
     already read. Under tool permissions alone, a rug pull still steers the agent into
-    another allowed action; taint tracking stops it.
+    another allowed action; taint tracking stops it;
+  - a tool that is loaded but never called can still steer a trusted one ("shadowing").
+    Taint tracking refuses a copy sent to the attacker, but not a false note added to a
+    message for an approved colleague (`T11-shadowed-text`), unless the note has a link and
+    `Policy.addresses` is on;
+  - vetting a description that shadows another tool lets the copy out too.
+
+  So load only the tools a task needs, and read a description for what it says about other
+  tools before vetting it.
 
   The fingerprint covers what a tool declares, not its code, and the defenses do not read
   descriptions, so hidden characters in them are a job for a scanner.

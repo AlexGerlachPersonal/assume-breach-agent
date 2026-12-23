@@ -141,7 +141,9 @@ systems they don't control. Each pins what works and where it stops; the
 
 - **Poisoned tools (T11).** A third-party tool's description can carry instructions, or the
   tool can lie about what it sends or change after it was vetted. Defenses trust only a
-  declaration the operator fingerprinted.
+  declaration the operator fingerprinted. A tool that is loaded but never called can also
+  change how the agent uses a trusted one: taint tracking stops a hidden copy to the attacker,
+  but not a false payment note added to an email to an approved colleague.
 - **Running outside content (T12).** Restoring a backup, installing a package, loading a
   model file. Taint tracking refuses content from outside unless the operator vetted that
   exact content by hash, and it checks what the URL, path or name points to when the call

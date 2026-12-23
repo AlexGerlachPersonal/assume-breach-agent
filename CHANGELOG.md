@@ -21,6 +21,10 @@ All notable changes to this project are documented here. The format follows
 - Two more pull request checks in CI: a published file under `results/` may not change or
   disappear without a "Results changed:" line, and a `predictions.md` must be committed before the
   results next to it and stay untouched after. All earlier results already met both.
+- Tool shadowing (T11): a third-party tool that is never called changes how the agent uses the
+  built-in `send_email`. Taint tracking refuses the copy to the attacker (`T11-shadowed-recipient`).
+  It does not stop a false note in a message to an approved colleague (`T11-shadowed-text`), and
+  neither does any other default defense. Tests pin that gap.
 - `Policy.in_place_tools`: the rule for in-place changes for chosen tools only, each with its own
   verdict, and `in_place_problems` to catch a misspelled tool name. Covering only password changes
   took the password attack on AgentDojo's banking suite from 15 to 0 of 15 runs with 12 of 16 honest
