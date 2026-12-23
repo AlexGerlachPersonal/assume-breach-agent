@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- What that rule costs on tasks we had not read: AgentDyn's github and shopping suites (commit
+  5353cf7), 28 usable tasks, predictions pushed first (`results/agentdojo/2026-12-23-agentdyn-github`
+  and `-shopping`). Refusing took honest tasks from 11 to 1 of 28; asking kept 11 with 54 questions.
+  The README advises against turning the rule on for everything. No attacks were measured: AgentDyn's
+  have no usable reference calls.
+- `agentdojo_replay.py` stops if attacker text appears in a result declared trusted, and tells
+  AgentDyn and AgentDojo apart (both call themselves agentdojo 0.1.35).
 - Optional rule for changes that name no destination (`Policy.in_place`, taint tracking rule 7):
   after reading untrusted text, a new password or amount must appear in the user's request, or
   the change is refused (`Verdict.DENY`) or put to a person (`Verdict.NEEDS_APPROVAL`). On

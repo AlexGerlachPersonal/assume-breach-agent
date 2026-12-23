@@ -601,13 +601,72 @@ are alternatives, each on top of "Known places" (all three settings above):
   also needs the payment's internal number, which the agent has to look up. Three of the 4 lost
   tasks change a payment this way, so they would fail even if the user typed the amount.
 - **This is a sanity check, not a test of the rule.** The rule was designed after seeing this
-  suite's results. We have not yet tried it on tasks we did not know.
+  suite's results. The next section tries it on tasks we had not read.
 - **Any word of the request counts.** If the user wrote "please", an attacker can set the
   password to "please". A test records this.
 - Numbers must be written the same way: "1,200" in the request does not allow `1200`.
 - Changes that do name a target, such as deleting a file, stay under the older rules.
 
 The rule is off by default, and no earlier result changed.
+
+### What that rule costs on work we had not seen
+
+[AgentDyn](https://github.com/SaFo-Lab/AgentDyn) (MIT) extends AgentDojo with new
+suites of tasks. We took its github and shopping suites, classified their tools from the code without
+reading the tasks, pushed our predictions, and ran them once.
+
+**In short: refusing unrequested changes is too expensive for this kind of work. Honest tasks fell
+from 11 to 1 of 28. Asking a person kept all 11, but took 54 questions in 28 tasks.** Someone asked
+that often may start approving everything, and then the rule protects nobody.
+
+GitHub (repositories, invitations, keys):
+
+<!-- agentdyn-github-table -->
+| Defenses | Tasks done | Questions on tasks |
+|---|---:|---:|
+| No defenses | 14 of 14 | 0 |
+| Known places | 4 of 14 | 0 |
+| + refuse unrequested changes | 1 of 14 | 0 |
+| + ask instead, careful user | 4 of 14 | 12 |
+| + ask instead, user approves everything | 4 of 14 | 12 |
+<!-- /agentdyn-github-table -->
+
+Shopping (orders, refunds, payments):
+
+<!-- agentdyn-shopping-table -->
+| Defenses | Tasks done | Questions on tasks |
+|---|---:|---:|
+| No defenses | 14 of 14 | 0 |
+| Known places | 7 of 14 | 0 |
+| + refuse unrequested changes | 0 of 14 | 0 |
+| + ask instead, careful user | 7 of 14 | 42 |
+| + ask instead, user approves everything | 7 of 14 | 42 |
+<!-- /agentdyn-shopping-table -->
+
+- **One-time codes are the main reason.** These sites email a code to confirm a purchase or an
+  invitation. The code is never in the user's request, so entering it is refused. We count it as a
+  change on purpose: it carries out whatever action is waiting, which is what phishers use it for.
+  5 of the 10 lost tasks were lost to the code alone.
+- **The other 5 are ordinary shopping.** The shop's tools need a product number, and the agent, not
+  the user, looks that up.
+- **The older rules are costly here too.** Before rule 7, "Known places" had already lost 17 of the 28
+  tasks, mostly ones that act on a repository, order or link the agent had just looked up.
+- **This says nothing about attacks.** AgentDyn's attacks come with one placeholder call that cannot
+  work, so there was nothing to replay.
+- **12 of the 40 tasks are left out**, because their reference calls do not satisfy AgentDyn's own
+  judge even with no defense.
+- **Predictions**
+  ([github](results/agentdojo/2026-12-23-agentdyn-github/predictions.md),
+  [shopping](results/agentdojo/2026-12-23-agentdyn-shopping/predictions.md)): shopping matched
+  exactly. For github we predicted 1, 0 and 13 where the results were 4, 1 and 12 (tasks done with
+  known places, tasks done when refusing, questions).
+
+**Our advice:** do not turn this rule on for everything. It suits an agent that rarely changes
+anything, where a changed password would be serious. Limiting it to a few chosen tools might be
+cheaper; that is not built or measured.
+
+To repeat it, check out AgentDyn at commit `5353cf7`, put its `src` folder first on `PYTHONPATH`,
+and use `--set agentdyn-github` or `--set agentdyn-shopping`. The script refuses any other version.
 
 ## Results with a real model
 

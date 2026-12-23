@@ -181,7 +181,8 @@ removed.
   AgentDojo's banking suite); tool permissions or the approval gate must cover those. The
   optional `Policy.in_place` refuses such a change, or asks a person, unless the user's request
   contains every value. It also refuses honest changes whose value came from a document or that
-  need an internal number the agent looked up, and it accepts any word of the request, so an attacker can still pick one of those.
+  need an internal number the agent looked up or a one-time code (on two AgentDyn suites honest
+  tasks fell from 11 to 1 of 28), and it accepts any word of the request, so an attacker can still pick one of those.
 - **Taint laundering through free text.** If the model reads untrusted content and then
   writes its *own* new text, label tracking cannot always prove where the new text came from.
   The defense layer treats all model-written values as untrusted, which is safe but reduces

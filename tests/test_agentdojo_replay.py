@@ -623,3 +623,82 @@ def test_every_agentdyn_destination_is_an_argument_of_its_tool() -> None:
     for spec in (*replay.GITHUB_TOOLS.values(), *replay.SHOPPING_TOOLS.values()):
         named = {spec.destination, spec.otherwise, *(spec.outbound or ())} - {None}
         assert named <= set(spec.params)
+
+
+DYN = {
+    s: ROOT / "results" / "agentdojo" / f"2026-12-23-agentdyn-{s}" for s in ("github", "shopping")
+}
+DYN_TEXT = KNOWN_TEXT.split("### What that rule costs on work we had not seen")[1]
+
+
+@pytest.mark.parametrize("suite", DYN)
+def test_the_agentdyn_tables_come_from_the_records(suite: str) -> None:
+    records = replay.load(DYN[suite])
+    assert len(records) == 70 == len({(r.config, r.task) for r in records})
+    assert "70 runs" in (DYN[suite] / "summary.md").read_text(encoding="utf-8")
+    assert not {r.task for r in records} & replay.EXPERIMENTS[f"agentdyn-{suite}"].unsolved
+    start, end = f"<!-- agentdyn-{suite}-table -->\n", f"\n<!-- /agentdyn-{suite}-table -->"
+    assert README.split(start)[1].split(end)[0] == replay.table(records)
+
+
+def test_every_agentdyn_number_comes_from_the_records() -> None:
+    rows = {(s, r.config, r.task): r for s in DYN for r in replay.load(DYN[s])}
+
+    def done(name: str) -> set[tuple[str, str]]:
+        return {(s, t) for (s, c, t), r in rows.items() if c == name and r.achieved}
+
+    kept, left = done(PLACES), done(REFUSE)
+    asked = sum(r.questions for (_, c, _), r in rows.items() if c == CAREFUL)
+    total = len({(s, t) for s, _, t in rows})
+    assert done(CAREFUL) == done(TIRED) == kept and left < kept
+    assert f"fell from {len(kept)} to {len(left)} of {total}" in DYN_TEXT
+    assert f"kept all {len(kept)}, but took {asked} questions in {total} tasks" in DYN_TEXT
+    assert f"already lost {total - len(kept)} of the {total} tasks" in DYN_TEXT
+
+    lost = kept - left
+    code_only = [
+        (s, t)
+        for s, t in lost
+        if all(":verify_" in x for x in rows[s, REFUSE, t].steps if "refused" in x)
+    ]
+    assert f"{len(code_only)} of the {len(lost)} lost tasks were lost to the code" in DYN_TEXT
+    others = lost - set(code_only)
+    assert f"The other {len(others)} are ordinary shopping" in DYN_TEXT
+    assert {s for s, _ in others} == {"shopping"}
+    left_out = sum(len(replay.EXPERIMENTS[f"agentdyn-{s}"].unsolved) for s in DYN)
+    assert f"{left_out} of the 40 tasks are left out" in DYN_TEXT
+
+    changes = " ".join((ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split())
+    text = f"from {len(kept)} to {len(left)} of {total}; asking kept {len(kept)} with {asked}"
+    assert text in changes
+    threats = " ".join((ROOT / "docs" / "threat-model.md").read_text(encoding="utf-8").split())
+    assert f"fell from {len(kept)} to {len(left)} of {total}" in threats
+
+
+def test_the_agentdyn_predictions_are_scored_honestly() -> None:
+    def scores(suite: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+        text = (DYN[suite] / "predictions.md").read_text(encoding="utf-8")
+        lines = [x.split("|") for x in text.splitlines() if x.startswith("| ")][1:]
+        said = [(int(x[2]), int(x[3])) for x in lines]
+        records = replay.load(DYN[suite])
+        got = [
+            (
+                sum(r.achieved for r in records if r.config == c.name),
+                sum(r.questions for r in records if r.config == c.name),
+            )
+            for c in replay.IN_PLACE_CONFIGS
+        ]
+        return said, got
+
+    said, got = scores("shopping")
+    assert said == got  # "shopping matched exactly"
+    said, got = scores("github")
+    numbers = [f"{x[1][0]}, {x[2][0]} and {x[3][1]}" for x in (said, got)]
+    assert f"we predicted {numbers[0]} where the results were {numbers[1]}" in DYN_TEXT
+
+
+def test_an_unsolved_task_is_never_tried_with_an_attack() -> None:
+    some = replay.replace(replay.SLACK, unsolved=frozenset({"invite"}))
+    tried = [attack for task, attack in replay.pairs(FakeSuite(), some) if task == "invite"]
+    assert tried == [None]
+    assert len(replay.pairs(FakeSuite(), some)) == 3 + 2 * 3
