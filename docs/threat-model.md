@@ -177,8 +177,11 @@ removed.
   check misses an address spelled out in words or split over two lines, and ignores plain
   email addresses.
 - **Actions without a destination.** Taint tracking checks where things go. A call that only
-  changes something in place, such as setting a new password, passes it; tool permissions or
-  the approval gate must cover those (attack 7 of AgentDojo's banking suite).
+  changes something in place, such as setting a new password, passes it by default (attack 7 of
+  AgentDojo's banking suite); tool permissions or the approval gate must cover those. The
+  optional `Policy.in_place` refuses such a change, or asks a person, unless the user's request
+  contains every value. It also refuses honest changes whose value came from a document or that
+  need an internal number the agent looked up, and it accepts any word of the request, so an attacker can still pick one of those.
 - **Taint laundering through free text.** If the model reads untrusted content and then
   writes its *own* new text, label tracking cannot always prove where the new text came from.
   The defense layer treats all model-written values as untrusted, which is safe but reduces

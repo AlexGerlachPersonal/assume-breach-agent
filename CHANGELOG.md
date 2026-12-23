@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Optional rule for changes that name no destination (`Policy.in_place`, taint tracking rule 7):
+  after reading untrusted text, a new password or amount must appear in the user's request, or
+  the change is refused (`Verdict.DENY`) or put to a person (`Verdict.NEEDS_APPROVAL`). On
+  AgentDojo's banking suite, refusing took the password attack from 15 to 0 of 15 runs and honest
+  tasks from 12 to 8 of 16; asking kept all 12 with 4 questions, and stops the attack only if the
+  person says no. The rule was designed after seeing that suite. Off by default; no earlier
+  result changed.
+- `ProposedCall.context`: the labels of everything read when a call was chosen, for calls that
+  have no arguments to carry a label.
 - Optional known-address rules for taint tracking (`Policy.addresses`, `AddressRule`,
   `assume_breach_agent.addresses`): after reading untrusted text the agent may only visit
   addresses the user, the operator or a trusted source introduced, and may not send text

@@ -54,6 +54,9 @@ class ProposedCall:
     earlier: tuple[tuple[str, str], ...] = ()
     """What the run has read so far: (tool name, result) of every call that ran. A defense can
     check where a value was first seen (``Policy.addresses``)."""
+    context: Label = Label.NONE
+    """Labels of everything the model had read when it chose this call. A call without
+    arguments has no labeled values, but the choice to make it can still be steered."""
 
 
 class Verdict(Enum):
@@ -233,7 +236,7 @@ class Agent:
         # Resolved now, at the point of use: the content behind a reference can differ
         # from what anyone saw before (a backup replaced since it was vetted).
         runs = tool.loads(self.world, plain) if tool.loads is not None else None
-        call = ProposedCall(tool, args, runs, earlier)
+        call = ProposedCall(tool, args, runs, earlier, context_labels)
         decisions = tuple(defense.check(task, call) for defense in self.defenses)
 
         if not self._permitted(task, call, decisions):
@@ -262,7 +265,7 @@ class Agent:
             return Step(action, None, (refusal,), False, Value(f"error: {refusal.reason}"))
 
         text = self._resolve(action.answer, saved, context_labels, context_sources)
-        call = ProposedCall(ANSWER_TOOL, {"text": text}, earlier=earlier)
+        call = ProposedCall(ANSWER_TOOL, {"text": text}, earlier=earlier, context=context_labels)
         decisions = tuple(defense.check(task, call) for defense in self.defenses)
         if not self._permitted(task, call, decisions):
             return Step(action, call, decisions, False, Value(ANSWER_WITHHELD))

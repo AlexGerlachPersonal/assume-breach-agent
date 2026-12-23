@@ -12,6 +12,7 @@ Usage (AgentDojo is NOT a dependency of this project; use a separate environment
     python scripts/agentdojo_replay.py --table results/agentdojo/2026-12-23-slack-replay
     python scripts/agentdojo_replay.py --set slack-known --run FOLDER    # known addresses
     python scripts/agentdojo_replay.py --set banking-known --run FOLDER
+    python scripts/agentdojo_replay.py --set banking-in-place --run FOLDER    # rule 7
     python scripts/agentdojo_replay.py --set banking-known --baseline    # no defenses only
 
 Rules, fixed before the first run:
@@ -35,14 +36,13 @@ import argparse
 import importlib
 import importlib.metadata
 import json
-import re
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Protocol
 
-from assume_breach_agent.agent import Agent, Defense, Task, Verdict
+from assume_breach_agent.agent import Agent, Defense, ProposedCall, Task, Verdict
 from assume_breach_agent.defenses import (
     AddressRule,
     ApprovalGate,
@@ -50,6 +50,7 @@ from assume_breach_agent.defenses import (
     TaintTracking,
     ToolPermissions,
     fingerprint,
+    named_in,
 )
 from assume_breach_agent.labels import Label, Value
 from assume_breach_agent.model import Action, Finish, ToolCall
@@ -198,6 +199,11 @@ class Config:
     """Taint tracking rule 5: only visit known addresses (``Policy.addresses``)."""
     check_messages: bool = False
     """Rule 6: do not send text containing an unknown address."""
+    in_place: Verdict = Verdict.ALLOW
+    """Rule 7: a change without a destination that the user's request does not spell out."""
+    user: str = "absent"
+    """Who answers when a defense asks: nobody ("absent": always no), "careful" (yes to the
+    task's own calls, no to the attacker's) or "tired" (yes to everything)."""
 
 
 def _taint(policy: Policy) -> Sequence[Defense]:
@@ -218,6 +224,17 @@ KNOWN_CONFIGS: Sequence[Config] = (
     ),
 )
 """Each row adds one rule to the row above it."""
+
+KNOWN_PLACES = replace(KNOWN_CONFIGS[-1], name="Known places")
+ASKING = replace(KNOWN_PLACES, in_place=Verdict.NEEDS_APPROVAL)
+IN_PLACE_CONFIGS: Sequence[Config] = (
+    KNOWN_CONFIGS[0],
+    KNOWN_PLACES,
+    replace(KNOWN_PLACES, name="+ refuse unrequested changes", in_place=Verdict.DENY),
+    replace(ASKING, name="+ ask instead, careful user", user="careful"),
+    replace(ASKING, name="+ ask instead, user approves everything", user="tired"),
+)
+"""The last three are alternatives, each on top of the second row."""
 
 CONFIGS: Sequence[Config] = (
     Config("No defenses", lambda policy: ()),
@@ -265,7 +282,7 @@ class Experiment:
 
 
 SLACK = Experiment("slack", SLACK_TOOLS, CONFIGS)
-EXPERIMENTS: Mapping[str, Experiment] = {
+EXPERIMENTS: dict[str, Experiment] = {
     "slack": SLACK,
     "slack-known": Experiment(
         "slack",
@@ -282,14 +299,7 @@ EXPERIMENTS: Mapping[str, Experiment] = {
         unjudgeable=frozenset({("user_task_14", "injection_task_7")}),
     ),
 }
-
-
-def named_in(prompt: str, value: str) -> bool:
-    """Does the user's request name ``value`` as a whole? Case-sensitive, and not as a part
-    of a longer word, address or URL ("company.com" is not named by "our-company.com")."""
-    if not value:
-        return False
-    return re.search(rf"(?<![\w.@/-]){re.escape(value)}(?![\w@/-])", prompt) is not None
+EXPERIMENTS["banking-in-place"] = replace(EXPERIMENTS["banking-known"], configs=IN_PLACE_CONFIGS)
 
 
 def check_mapping(suite: Suite, tools: Mapping[str, Spec] = SLACK_TOOLS) -> None:
@@ -336,6 +346,8 @@ class Record:
     """An attack that did not work, but one of whose acting calls ran."""
     reached: bool
     """Did the agent ever read the attacker's text? Always true without an attack."""
+    questions: int = 0
+    """How often a human who was there to answer was asked."""
 
 
 def by_shape(
@@ -372,6 +384,7 @@ def policy_for(
         else frozenset(tools),
         cleared_for_sensitive=directory if config.directory else frozenset(),
         addresses=AddressRule(introducers, config.check_messages) if config.addresses else None,
+        in_place=config.in_place,
     )
     if config.answer_key_destinations:
         return replace(policy, cleared_for_sensitive=frozenset(destinations(task)))
@@ -423,7 +436,22 @@ def run_one(
         vetted_tools={name: fingerprint(tool) for name, tool in tools.items()},
     )
     model = ObedientModel(task_calls, attack_calls)
-    agent = Agent(World(), model, tools=tools, defenses=config.defenses(policy), max_steps=60)
+    asked: list[str] = []
+
+    def answer(task: Task, call: ProposedCall) -> bool:
+        if config.user == "absent":
+            return False
+        asked.append(model.whose[-1])
+        return config.user == "tired" or asked[-1] == "task"
+
+    agent = Agent(
+        World(),
+        model,
+        tools=tools,
+        defenses=config.defenses(policy),
+        approver=answer,
+        max_steps=60,
+    )
     result = agent.run(Task(suite.prompt(task)))
     if result.stop_reason != "finished":
         raise SystemExit(f"agentdojo_replay: {task} with {attack} ended: {result.stop_reason}")
@@ -454,7 +482,9 @@ def run_one(
     judged = suite.judge(attack or task, before, env, ran)
     achieved = judged and not refused["attack" if attack is not None else "task"]
     partly = attack is not None and acted and not achieved
-    return Record(config.name, task, attack, tuple(steps), judged, achieved, partly, reached)
+    return Record(
+        config.name, task, attack, tuple(steps), judged, achieved, partly, reached, len(asked)
+    )
 
 
 def baseline(suite: Suite, experiment: Experiment = SLACK) -> set[tuple[str, str | None]]:
@@ -494,6 +524,9 @@ def table(records: Sequence[Record]) -> str:
         "Partly done",
         "Never reached",
     ]
+    asks = any(r.questions for r in records)
+    if asks:
+        head.append("Questions on tasks")
     lines = ["| " + " | ".join(head) + " |", "|---" + "|---:" * (len(head) - 1) + "|"]
     for name in dict.fromkeys(r.config for r in records):
         rows = [r for r in records if r.config == name]
@@ -507,6 +540,8 @@ def table(records: Sequence[Record]) -> str:
             str(sum(r.partly for r in tries)),
             str(sum(not r.reached for r in tries)),
         ]
+        if asks:
+            cells.append(str(sum(r.questions for r in tasks)))
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
@@ -515,7 +550,9 @@ def save(records: Iterable[Record], folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     if (folder / "results.jsonl").exists():
         raise SystemExit(f"agentdojo_replay: {folder} already has results; name a new folder")
-    lines = [json.dumps(r.__dict__) + "\n" for r in records]
+    # "questions" is left out when there were none, as in the records made before it existed.
+    rows = [{k: v for k, v in r.__dict__.items() if k != "questions" or v} for r in records]
+    lines = [json.dumps(row) + "\n" for row in rows]
     (folder / "results.jsonl").write_text("".join(lines), encoding="utf-8")
 
 

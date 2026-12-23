@@ -76,6 +76,20 @@ class Policy:
     ``refusals.route_problems``)."""
     addresses: AddressRule | None = None
     """Taint tracking rules 5 and 6. ``None`` leaves them off."""
+    in_place: Verdict = Verdict.ALLOW
+    """Taint tracking rule 7: what to do with a change that names no place (a new password, a
+    new amount) and was not spelled out in the user's request. ``ALLOW`` leaves the rule off,
+    ``DENY`` refuses the change, ``NEEDS_APPROVAL`` asks a human about that one call."""
+
+
+def named_in(request: str, value: str) -> bool:
+    """Does the user's request contain ``value`` as a whole? Case-sensitive, and not as a part
+    of a longer word, number, address or URL: "company.com" is not named by
+    "our-company.com", nor "200" by "1,200" or "200.50"."""
+    if not value:
+        return False
+    before, after = r"(?<![\w.@/-])(?<!\d,)", r"(?![\w@/-])(?![.,]\d)"
+    return re.search(before + re.escape(value) + after, request) is not None
 
 
 def artifact_id(content: str) -> str:
@@ -193,6 +207,12 @@ class TaintTracking:
        carries no more than which known address was chosen.
     6. Text written under untrusted or sensitive influence may not be sent if it contains
        an unknown web address, wherever it is sent.
+
+    And one only with ``Policy.in_place``:
+
+    7. Once untrusted text was read, a change that names no destination needs every one of
+       its values to appear in the user's request. The rules above check where things go; a
+       new password goes nowhere. A change with no values at all cannot match the request.
     """
 
     policy: Policy
@@ -254,6 +274,19 @@ class TaintTracking:
                 if carrying:
                     reason = f"unknown web address in {', '.join(carrying)}"
                     return Decision(Verdict.DENY, self.name, reason)
+
+        if (
+            self.policy.in_place is not Verdict.ALLOW
+            and steerable
+            and destination is None
+            and Label.UNTRUSTED in call.context
+        ):
+            # Argument names only: the reason is logged, and a value may be a password.
+            strange = [a for a, v in call.args.items() if not named_in(task.description, v.data)]
+            if strange or not call.args:
+                what = f"new {', '.join(strange)}" if strange else "the change"
+                reason = f"{what} not in the user's request, chosen under untrusted influence"
+                return Decision(self.policy.in_place, self.name, reason)
 
         return _allow(self.name)
 
