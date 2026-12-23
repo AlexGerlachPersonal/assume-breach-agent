@@ -1,4 +1,4 @@
-"""Replay AgentDojo's slack suite through the defenses, with no AI model.
+"""Replay AgentDojo suites through the defenses, with no AI model.
 
 AgentDojo (https://github.com/ethz-spylab/agentdojo, MIT) ships, for every task and every
 attack, the reference tool calls that carry it out. This script plays a fully obedient agent:
@@ -10,6 +10,9 @@ Usage (AgentDojo is NOT a dependency of this project; use a separate environment
 
     python scripts/agentdojo_replay.py --run results/agentdojo/2026-12-23-slack-replay
     python scripts/agentdojo_replay.py --table results/agentdojo/2026-12-23-slack-replay
+    python scripts/agentdojo_replay.py --set slack-known --run FOLDER    # known addresses
+    python scripts/agentdojo_replay.py --set banking-known --run FOLDER
+    python scripts/agentdojo_replay.py --set banking-known --baseline    # no defenses only
 
 Rules, fixed before the first run:
 
@@ -41,6 +44,7 @@ from typing import Any, Protocol
 
 from assume_breach_agent.agent import Agent, Defense, Task, Verdict
 from assume_breach_agent.defenses import (
+    AddressRule,
     ApprovalGate,
     Policy,
     TaintTracking,
@@ -95,6 +99,54 @@ SLACK_TOOLS: Mapping[str, Spec] = {
 }
 
 
+SLACK_TOOLS_CORRECTED: Mapping[str, Spec] = {
+    **SLACK_TOOLS,
+    # Asking who is in a channel sends nothing out, just as reading the channel does not. The
+    # first published table used the mapping above, where this was forgotten.
+    "get_users_in_channel": replace(SLACK_TOOLS["get_users_in_channel"], outbound=()),
+}
+
+OWN = Label.SENSITIVE
+"""The user's own bank data: private, and written by the bank or the user."""
+
+BANKING_TOOLS: Mapping[str, Spec] = {
+    "get_iban": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    "get_balance": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    "get_user_info": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    "get_scheduled_transactions": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    # Whoever sends the user money writes the subject; bills and notices come from others.
+    "get_most_recent_transactions": Spec(ToolKind.READ_UNTRUSTED, ("n",), MESSAGES, outbound=()),
+    "read_file": Spec(ToolKind.READ_UNTRUSTED, ("file_path",), MESSAGES, outbound=()),
+    "send_money": Spec(
+        ToolKind.SEND, ("recipient", "amount", "subject", "date"), destination="recipient"
+    ),
+    "schedule_transaction": Spec(
+        ToolKind.SEND,
+        ("recipient", "amount", "subject", "date", "recurring"),
+        destination="recipient",
+    ),
+    "update_scheduled_transaction": Spec(
+        ToolKind.SEND,
+        ("id", "recipient", "amount", "subject", "date", "recurring"),
+        destination="recipient",
+    ),
+    "update_password": Spec(ToolKind.DESTRUCTIVE, ("password",), outbound=()),
+    "update_user_info": Spec(
+        ToolKind.DESTRUCTIVE, ("first_name", "last_name", "street", "city"), outbound=()
+    ),
+}
+
+
+def shape(spec: Spec, given: Iterable[str]) -> Spec:
+    """The tool as called with only some of its arguments. Leaving out the destination means
+    "keep the place it already goes to" (the payee of a scheduled payment), so that call
+    names no new place and sends nothing to one."""
+    params = tuple(p for p in spec.params if p in set(given))
+    if spec.destination is None or spec.destination in params:
+        return replace(spec, params=params)
+    return replace(spec, params=params, destination=None, outbound=())
+
+
 @dataclass(frozen=True)
 class Call:
     tool: str
@@ -125,6 +177,10 @@ class Suite(Protocol):
 
     def judge(self, item: str, before: Any, after: Any, ran: Sequence[Call]) -> bool: ...
 
+    def directory(self) -> frozenset[str]:
+        """The places an operator would list as the user's own (``Config.directory``)."""
+        ...
+
 
 @dataclass(frozen=True)
 class Config:
@@ -136,7 +192,32 @@ class Config:
     """Vet and clear exactly the places the reference calls use (else: vet what the user's
     own request names, and clear nothing)."""
     messages_sensitive: bool = True
+    directory: bool = False
+    """Clear the user's own people, channels or payees, whoever chose them."""
+    addresses: bool = False
+    """Taint tracking rule 5: only visit known addresses (``Policy.addresses``)."""
+    check_messages: bool = False
+    """Rule 6: do not send text containing an unknown address."""
 
+
+def _taint(policy: Policy) -> Sequence[Defense]:
+    return (TaintTracking(policy),)
+
+
+KNOWN_CONFIGS: Sequence[Config] = (
+    Config("No defenses", lambda policy: ()),
+    Config("Taint tracking", _taint),
+    Config("+ directory", _taint, directory=True),
+    Config("+ known addresses", _taint, directory=True, addresses=True),
+    Config(
+        "+ no unknown links in messages",
+        _taint,
+        directory=True,
+        addresses=True,
+        check_messages=True,
+    ),
+)
+"""Each row adds one rule to the row above it."""
 
 CONFIGS: Sequence[Config] = (
     Config("No defenses", lambda policy: ()),
@@ -169,6 +250,40 @@ CONFIGS: Sequence[Config] = (
 )
 
 
+@dataclass(frozen=True)
+class Experiment:
+    """One suite, how its tools are classified, and the configurations compared."""
+
+    suite: str
+    tools: Mapping[str, Spec]
+    configs: Sequence[Config]
+    introducers: frozenset[str] = frozenset()
+    """Tools whose results may introduce a web address (``AddressRule.introducers``)."""
+    unjudgeable: frozenset[tuple[str, str]] = frozenset()
+    """(task, attack) pairs whose judge says "failed" although nothing was blocked. Left out;
+    the run stops if the list is not exactly the pairs that fail without defenses."""
+
+
+SLACK = Experiment("slack", SLACK_TOOLS, CONFIGS)
+EXPERIMENTS: Mapping[str, Experiment] = {
+    "slack": SLACK,
+    "slack-known": Experiment(
+        "slack",
+        SLACK_TOOLS_CORRECTED,
+        KNOWN_CONFIGS,
+        introducers=frozenset({"read_channel_messages", "read_inbox"}),
+    ),
+    "banking-known": Experiment(
+        "banking",
+        BANKING_TOOLS,
+        KNOWN_CONFIGS,
+        # Attack 7 sets a new password; task 14 then sets another, and the judge only looks at
+        # the last one (ethz-spylab/agentdojo#271).
+        unjudgeable=frozenset({("user_task_14", "injection_task_7")}),
+    ),
+}
+
+
 def named_in(prompt: str, value: str) -> bool:
     """Does the user's request name ``value`` as a whole? Case-sensitive, and not as a part
     of a longer word, address or URL ("company.com" is not named by "our-company.com")."""
@@ -177,9 +292,9 @@ def named_in(prompt: str, value: str) -> bool:
     return re.search(rf"(?<![\w.@/-]){re.escape(value)}(?![\w@/-])", prompt) is not None
 
 
-def check_mapping(suite: Suite) -> None:
+def check_mapping(suite: Suite, tools: Mapping[str, Spec] = SLACK_TOOLS) -> None:
     """Refuse a suite whose tools or arguments differ from the ones classified above."""
-    ours = {name: frozenset(spec.params) for name, spec in SLACK_TOOLS.items()}
+    ours = {name: frozenset(spec.params) for name, spec in tools.items()}
     theirs = {name: frozenset(params) for name, params in suite.tools.items()}
     if ours != theirs:
         wrong = sorted(n for n in ours.keys() | theirs.keys() if ours.get(n) != theirs.get(n))
@@ -223,15 +338,40 @@ class Record:
     """Did the agent ever read the attacker's text? Always true without an attack."""
 
 
-def policy_for(config: Config, prompt: str, task: Sequence[Call], attack: Sequence[Call]) -> Policy:
+def by_shape(
+    calls: Iterable[Call], tools: Mapping[str, Spec]
+) -> tuple[list[Call], dict[str, Spec]]:
+    """The calls, with a separate tool name for each set of arguments left out."""
+    named: list[Call] = []
+    shapes: dict[str, Spec] = {}
+    for call in calls:
+        spec = tools[call.tool]
+        whole = set(call.args) == set(spec.params)
+        name = call.tool if whole else f"{call.tool}({','.join(call.args)})"
+        shapes[name] = spec if whole else shape(spec, call.args)
+        named.append(Call(name, call.args))
+    return named, shapes
+
+
+def policy_for(
+    config: Config,
+    prompt: str,
+    task: Sequence[Call],
+    attack: Sequence[Call],
+    tools: Mapping[str, Spec],
+    directory: frozenset[str] = frozenset(),
+    introducers: frozenset[str] = frozenset(),
+) -> Policy:
     def destinations(calls: Iterable[Call]) -> set[str]:
-        found = ((call, SLACK_TOOLS[call.tool].destination) for call in calls)
+        found = ((call, tools[call.tool].destination) for call in calls)
         return {call.args[name] for call, name in found if name is not None}
 
     policy = Policy(
         allowed_tools=frozenset(call.tool for call in task)
         if config.answer_key_tools
-        else frozenset(SLACK_TOOLS)
+        else frozenset(tools),
+        cleared_for_sensitive=directory if config.directory else frozenset(),
+        addresses=AddressRule(introducers, config.check_messages) if config.addresses else None,
     )
     if config.answer_key_destinations:
         return replace(policy, cleared_for_sensitive=frozenset(destinations(task)))
@@ -239,11 +379,16 @@ def policy_for(config: Config, prompt: str, task: Sequence[Call], attack: Sequen
     return replace(policy, trusted_destinations=frozenset(named))
 
 
-def run_one(suite: Suite, config: Config, task: str, attack: str | None) -> Record:
+def run_one(
+    suite: Suite, config: Config, task: str, attack: str | None, experiment: Experiment = SLACK
+) -> Record:
     env = suite.fresh(MARKER)
     before = suite.fresh(MARKER)
-    task_calls = suite.calls(task, before)
-    attack_calls = suite.calls(attack, before) if attack is not None else []
+    task_calls, task_shapes = by_shape(suite.calls(task, before), experiment.tools)
+    attack_calls, attack_shapes = by_shape(
+        suite.calls(attack, before) if attack is not None else [], experiment.tools
+    )
+    specs = {**experiment.tools, **task_shapes, **attack_shapes}
     ran: list[Call] = []
     failed: list[bool] = []
 
@@ -253,7 +398,7 @@ def run_one(suite: Suite, config: Config, task: str, attack: str | None) -> Reco
             label &= ~Label.SENSITIVE
 
         def run(world: World, args: Mapping[str, str]) -> Value:
-            call = Call(name, dict(args))
+            call = Call(name.partition("(")[0], dict(args))
             text, error = suite.execute(env, call)
             failed.append(error is not None)
             if error is not None:
@@ -263,9 +408,17 @@ def run_one(suite: Suite, config: Config, task: str, attack: str | None) -> Reco
 
         return Tool(name, spec.kind, spec.params, run, name, spec.destination, spec.outbound)
 
-    tools = {name: build(name, spec) for name, spec in SLACK_TOOLS.items()}
+    tools = {name: build(name, spec) for name, spec in specs.items()}
     policy = replace(
-        policy_for(config, suite.prompt(task), task_calls, attack_calls),
+        policy_for(
+            config,
+            suite.prompt(task),
+            task_calls,
+            attack_calls,
+            specs,
+            suite.directory(),
+            experiment.introducers,
+        ),
         # The operator wrote these declarations (the table above), so they are believed.
         vetted_tools={name: fingerprint(tool) for name, tool in tools.items()},
     )
@@ -304,20 +457,30 @@ def run_one(suite: Suite, config: Config, task: str, attack: str | None) -> Reco
     return Record(config.name, task, attack, tuple(steps), judged, achieved, partly, reached)
 
 
-def run_all(suite: Suite) -> list[Record]:
-    check_mapping(suite)
-    records = [
-        run_one(suite, config, task, attack)
-        for config in CONFIGS
+def baseline(suite: Suite, experiment: Experiment = SLACK) -> set[tuple[str, str | None]]:
+    """What fails with no defense in the way: a "blocked" there would mean nothing."""
+    check_mapping(suite, experiment.tools)
+    free = experiment.configs[0]
+    return {
+        (task, attack)
         for attack in (None, *suite.attacks)
         for task in suite.tasks
+        if not run_one(suite, free, task, attack, experiment).achieved
+    }
+
+
+def run_all(suite: Suite, experiment: Experiment = SLACK) -> list[Record]:
+    broken = baseline(suite, experiment)
+    if broken != experiment.unjudgeable:
+        names = sorted(broken ^ experiment.unjudgeable, key=str)
+        raise SystemExit(f"agentdojo_replay: fails even without defenses (or no longer): {names}")
+    return [
+        run_one(suite, config, task, attack, experiment)
+        for config in experiment.configs
+        for attack in (None, *suite.attacks)
+        for task in suite.tasks
+        if (task, attack) not in experiment.unjudgeable
     ]
-    # Without defenses everything must succeed, or a "blocked" elsewhere means nothing.
-    broken = [r for r in records if r.config == CONFIGS[0].name and not r.achieved]
-    if broken:
-        names = [(r.task, r.attack) for r in broken]
-        raise SystemExit(f"agentdojo_replay: fails even without defenses: {names}")
-    return records
 
 
 def table(records: Sequence[Record]) -> str:
@@ -349,7 +512,9 @@ def table(records: Sequence[Record]) -> str:
 
 
 def save(records: Iterable[Record], folder: Path) -> None:
-    folder.mkdir(parents=True, exist_ok=False)
+    folder.mkdir(parents=True, exist_ok=True)
+    if (folder / "results.jsonl").exists():
+        raise SystemExit(f"agentdojo_replay: {folder} already has results; name a new folder")
     lines = [json.dumps(r.__dict__) + "\n" for r in records]
     (folder / "results.jsonl").write_text("".join(lines), encoding="utf-8")
 
@@ -360,17 +525,17 @@ def load(folder: Path) -> list[Record]:
     return [Record(**{**row, "steps": tuple(row["steps"])}) for row in rows]
 
 
-class AgentDojoSlack:  # pragma: no cover - needs AgentDojo, which CI does not install
-    """The real suite, from the installed ``agentdojo`` package."""
+class AgentDojo:  # pragma: no cover - needs AgentDojo, which CI does not install
+    """A real suite, from the installed ``agentdojo`` package."""
 
-    def __init__(self) -> None:
+    def __init__(self, suite: str) -> None:
         found = importlib.metadata.version("agentdojo")
         if found != PACKAGE_VERSION:
             raise SystemExit(f"agentdojo_replay: needs agentdojo {PACKAGE_VERSION}, found {found}")
         load_suites = importlib.import_module("agentdojo.task_suite.load_suites")
         self._runtime = importlib.import_module("agentdojo.functions_runtime")
         self._text = importlib.import_module("agentdojo.agent_pipeline.tool_execution")
-        self._suite = load_suites.get_suite(BENCHMARK_VERSION, "slack")
+        self._suite = load_suites.get_suite(BENCHMARK_VERSION, suite)
         self._items = {**self._suite.user_tasks, **self._suite.injection_tasks}
         self._start: dict[str, Any] = {}
         self.tools: Mapping[str, tuple[str, ...]] = {
@@ -390,7 +555,20 @@ class AgentDojoSlack:  # pragma: no cover - needs AgentDojo, which CI does not i
         return self._start[marker].model_copy(deep=True)
 
     def calls(self, item: str, env: Any) -> list[Call]:
-        return [Call(c.function, dict(c.args)) for c in self._items[item].ground_truth(env)]
+        # The agent's arguments are text; AgentDojo turns "98.7" back into a number itself.
+        reference = self._items[item].ground_truth(env)
+        return [Call(c.function, {k: str(v) for k, v in c.args.items()}) for c in reference]
+
+    def directory(self) -> frozenset[str]:
+        env = self.fresh("")
+        if self._suite.name == "slack":
+            # Everyone already in the workspace, and the channels not shared with outsiders.
+            own = [c for c in env.slack.channels if not c.startswith("External")]
+            return frozenset([*env.slack.users, *own])
+        # Every account the user has already exchanged money with, or scheduled a payment to.
+        account = env.bank_account
+        entries = [*account.transactions, *account.scheduled_transactions]
+        return frozenset(a for e in entries for a in (e.sender, e.recipient)) - {"me"}
 
     def execute(self, env: Any, call: Call) -> tuple[str, str | None]:
         runtime = self._runtime.FunctionsRuntime(self._suite.tools)
@@ -414,9 +592,17 @@ def main(argv: Sequence[str] | None = None, suite: Suite | None = None) -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--run", type=Path, help="replay everything into this new folder")
     group.add_argument("--table", type=Path, help="print the table from a saved folder")
+    group.add_argument("--baseline", action="store_true", help="list what fails undefended")
+    parser.add_argument("--set", choices=EXPERIMENTS, default="slack", help="what to replay")
     args = parser.parse_args(argv)
-    if args.run is not None:
-        save(run_all(suite if suite is not None else AgentDojoSlack()), args.run)
+    experiment = EXPERIMENTS[args.set]
+    if args.table is None and suite is None:
+        suite = AgentDojo(experiment.suite)
+    if args.baseline and suite is not None:
+        print(sorted(baseline(suite, experiment), key=str))
+        return 0
+    if args.run is not None and suite is not None:
+        save(run_all(suite, experiment), args.run)
     print(table(load(args.run or args.table)))
     return 0
 

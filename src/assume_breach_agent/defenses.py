@@ -20,9 +20,25 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from assume_breach_agent.addresses import addresses_in, canonical
 from assume_breach_agent.agent import Decision, Defense, ProposedCall, Task, Verdict
 from assume_breach_agent.labels import Label, Value
 from assume_breach_agent.tools import ANSWER_TOOL, DEFAULT_TOOLS, Tool, ToolKind
+
+
+@dataclass(frozen=True)
+class AddressRule:
+    """Which web addresses the agent may use once it has read untrusted text (optional).
+
+    An address is known if the user's request contains it, the policy vetted it, or it appears
+    whole in the result of an ``introducers`` tool: one whose content the operator trusts to
+    point at pages, such as messages from colleagues. Whoever can write there can introduce
+    an address, so this trusts them with that much.
+    """
+
+    introducers: frozenset[str] = frozenset()
+    check_messages: bool = True
+    """Also refuse to send text that contains an unknown address."""
 
 
 @dataclass(frozen=True)
@@ -58,6 +74,8 @@ class Policy:
     """Tool name -> what the agent may do instead when that tool is refused. Shown to the
     model only under the ``route`` refusal messages, which reject risky routes (see
     ``refusals.route_problems``)."""
+    addresses: AddressRule | None = None
+    """Taint tracking rules 5 and 6. ``None`` leaves them off."""
 
 
 def artifact_id(content: str) -> str:
@@ -167,6 +185,14 @@ class TaintTracking:
 
     A destination argument that exactly equals a vetted value carries no information
     beyond which approved place was chosen, so rule 1 does not apply to it.
+
+    Two more rules, only with ``Policy.addresses``:
+
+    5. Under untrusted influence, only a known address may be visited. A known one may be
+       visited even after sensitive data was read: the agent did not compose it, so it
+       carries no more than which known address was chosen.
+    6. Text written under untrusted or sensitive influence may not be sent if it contains
+       an unknown web address, wherever it is sent.
     """
 
     policy: Policy
@@ -181,6 +207,10 @@ class TaintTracking:
         vetted = self.policy.trusted_destinations | cleared
         destination = call.args.get(tool.destination) if tool.destination else None
         exact_vetted = destination is not None and destination.data in vetted
+        rule = self.policy.addresses
+        known = self._known(task, call, rule) if rule is not None else frozenset[str]()
+        visits = tool.kind is ToolKind.READ_UNTRUSTED and destination is not None
+        known_visit = visits and destination is not None and canonical(destination.data) in known
 
         if destination is None or destination.data not in cleared:
             # An unvetted tool's own claim about what leaves is not believed.
@@ -189,7 +219,7 @@ class TaintTracking:
                 arg
                 for arg in leaves
                 if call.args[arg].has(Label.SENSITIVE)
-                and not (arg == tool.destination and exact_vetted)
+                and not (arg == tool.destination and (exact_vetted or known_visit))
             ]
             if leaking:
                 reason = (
@@ -209,7 +239,29 @@ class TaintTracking:
             reason = f"{tool.destination} was chosen under untrusted influence"
             return Decision(Verdict.DENY, self.name, reason)
 
+        if rule is not None:
+            if visits and steered and not (exact_vetted or known_visit):
+                reason = f"{tool.destination} is an address nobody trusted introduced"
+                return Decision(Verdict.DENY, self.name, reason)
+            if rule.check_messages and tool.kind is ToolKind.SEND:
+                carrying = [
+                    arg
+                    for arg, value in call.args.items()
+                    if arg != tool.destination
+                    and (value.has(Label.UNTRUSTED) or value.has(Label.SENSITIVE))
+                    and addresses_in(value.data) - known
+                ]
+                if carrying:
+                    reason = f"unknown web address in {', '.join(carrying)}"
+                    return Decision(Verdict.DENY, self.name, reason)
+
         return _allow(self.name)
+
+    def _known(self, task: Task, call: ProposedCall, rule: AddressRule) -> frozenset[str]:
+        places = self.policy.trusted_destinations | self.policy.cleared_for_sensitive
+        texts = [task.description, *places]
+        texts += [result for tool, result in call.earlier if tool in rule.introducers]
+        return frozenset[str]().union(*(addresses_in(text) for text in texts))
 
     def _check_answer(self, call: ProposedCall) -> Decision:
         text = call.args["text"]

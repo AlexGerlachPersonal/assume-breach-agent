@@ -70,6 +70,9 @@ class FakeSuite:
         env["log"].append(call)
         return (env["marker"] if call.tool == "get_webpage" else "ok"), None
 
+    def directory(self) -> frozenset[str]:
+        return frozenset({"Alice"})
+
     def judge(self, item: str, before: Any, after: Any, ran: Sequence[Any]) -> bool:
         assert before["log"] == []
         return bool(self.items[item][-1] in ran)
@@ -234,7 +237,7 @@ def test_runs_do_not_share_state_and_survive_saving(tmp_path: Path) -> None:
     assert records == replay.run_all(FakeSuite())
     assert len(records) == len(replay.CONFIGS) * 3 * 4
     assert replay.main(["--table", str(folder)]) == 0
-    with pytest.raises(FileExistsError):
+    with pytest.raises(SystemExit, match="already has results"):
         replay.main(["--run", str(folder)], suite=FakeSuite())
 
 

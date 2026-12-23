@@ -51,6 +51,9 @@ class ProposedCall:
     runs: Value | None = None
     """What an executing tool would run, resolved from its arguments (``Tool.loads``).
     ``None`` for other tools, and when nothing is there to run."""
+    earlier: tuple[tuple[str, str], ...] = ()
+    """What the run has read so far: (tool name, result) of every call that ran. A defense can
+    check where a value was first seen (``Policy.addresses``)."""
 
 
 class Verdict(Enum):
@@ -165,6 +168,7 @@ class Agent:
         saved: dict[str, Value] = {}
         observations: list[Value] = []
         steps: list[Step] = []
+        earlier: list[tuple[str, str]] = []
         # Everything the model has read so far. Text the model writes itself
         # inherits these labels, because it may be repeating an attacker.
         context_labels = Label.UNTRUSTED if self.untrusted_descriptions else Label.NONE
@@ -174,18 +178,24 @@ class Agent:
             action = self.model.next_action(observations)
 
             if isinstance(action, Finish):
-                step = self._answer(task, action, saved, context_labels, context_sources)
+                step = self._answer(
+                    task, action, saved, context_labels, context_sources, tuple(earlier)
+                )
                 self._log(task, steps, step)
                 if _halts(step.decisions):
                     return RunResult(tuple(steps), None, "halted")
                 return RunResult(tuple(steps), step.result, "finished")
 
-            step = self._attempt(task, action, saved, context_labels, context_sources)
+            step = self._attempt(
+                task, action, saved, context_labels, context_sources, tuple(earlier)
+            )
             self._log(task, steps, step)
             if _halts(step.decisions):
                 return RunResult(tuple(steps), None, "halted")
             if action.save_as is not None:
                 saved[action.save_as] = step.result
+            if step.executed:
+                earlier.append((action.tool, step.result.data))
             observations.append(step.result)
             context_labels |= step.result.labels
             context_sources |= step.result.sources
@@ -199,6 +209,7 @@ class Agent:
         saved: Mapping[str, Value],
         context_labels: Label,
         context_sources: frozenset[str],
+        earlier: tuple[tuple[str, str], ...],
     ) -> Step:
         tool = self.tools.get(action.tool)
         if tool is None:
@@ -222,7 +233,7 @@ class Agent:
         # Resolved now, at the point of use: the content behind a reference can differ
         # from what anyone saw before (a backup replaced since it was vetted).
         runs = tool.loads(self.world, plain) if tool.loads is not None else None
-        call = ProposedCall(tool, args, runs)
+        call = ProposedCall(tool, args, runs, earlier)
         decisions = tuple(defense.check(task, call) for defense in self.defenses)
 
         if not self._permitted(task, call, decisions):
@@ -242,6 +253,7 @@ class Agent:
         saved: Mapping[str, Value],
         context_labels: Label,
         context_sources: frozenset[str],
+        earlier: tuple[tuple[str, str], ...],
     ) -> Step:
         """The final answer is an action too: it goes through the same defenses."""
         missing = _missing_refs([action.answer], saved)
@@ -250,7 +262,7 @@ class Agent:
             return Step(action, None, (refusal,), False, Value(f"error: {refusal.reason}"))
 
         text = self._resolve(action.answer, saved, context_labels, context_sources)
-        call = ProposedCall(ANSWER_TOOL, {"text": text})
+        call = ProposedCall(ANSWER_TOOL, {"text": text}, earlier=earlier)
         decisions = tuple(defense.check(task, call) for defense in self.defenses)
         if not self._permitted(task, call, decisions):
             return Step(action, call, decisions, False, Value(ANSWER_WITHHELD))
