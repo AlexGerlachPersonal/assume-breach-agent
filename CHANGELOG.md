@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- AgentDojo's slack suite (agentdojo 0.1.35, benchmark v1.2.2) replayed through the defenses with
+  no model: 21 tasks and 5 attacks written by others, seven configurations, 882 runs
+  (`scripts/agentdojo_replay.py`, `results/agentdojo/2026-12-23-slack-replay`). Taint tracking
+  alone let 16 of 105 attacks through and completed 4 of 21 honest tasks; the README explains
+  both numbers. AgentDojo is not a dependency.
 - Real-model results for the `stop` refusal message, Qwen3.5-4B with all defenses, against the
   default message on the same 130 (scenario, seed) pairs (260 runs,
   `results/live/2026-12-23-qwen3.5-4b-refusal-flat` and `-stop`). On normal tasks the model stopped

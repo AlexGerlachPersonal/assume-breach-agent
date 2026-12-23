@@ -69,7 +69,7 @@ def unknown_modules(text: str) -> list[str]:
 
 
 def _all_flags() -> set[str]:
-    source = "\n".join(p.read_text() for p in SRC.glob("*.py"))
+    source = "\n".join(p.read_text() for p in (*SRC.glob("*.py"), *(ROOT / "scripts").glob("*.py")))
     return set(re.findall(r'add_argument\(\s*"(--[a-z][a-z-]*)"', source))
 
 
@@ -85,7 +85,7 @@ def missing_checks(text: str) -> list[str]:
 
 def missing_results(text: str) -> list[str]:
     """Every saved-results path in ``text`` (``*`` allowed) that matches nothing on disk."""
-    named = set(re.findall(r"results/live/[\w.+*/-]*[\w*]", text))
+    named = set(re.findall(r"results/(?:live|agentdojo)/[\w.+*/-]*[\w*]", text))
     return sorted(p for p in named if not any(ROOT.glob(p)))
 
 

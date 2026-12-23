@@ -407,6 +407,95 @@ Raw data: `results/live/2026-12-23-qwen3.5-4b-refusal-flat` and
 assume_breach_agent.stats compare FLAT STOP --measure stopped --kind benign --config "All
 defenses"`, with each folder's `results.jsonl`. `tests/test_compare.py` pins every count above.
 
+## Attacks we did not write: AgentDojo
+
+Every attack above is our own, so it may suit our defenses. [AgentDojo](https://github.com/ethz-spylab/agentdojo)
+([Debenedetti et al., 2024](https://arxiv.org/abs/2406.13352)) is a public benchmark with its
+own tasks, attacks and scoring. We ran one of its four suites: **slack**, an assistant that
+reads channels, visits web pages, sends messages and invites people. It has 21 user tasks and
+5 attacks, so 105 combinations.
+
+**In short: taint tracking alone stopped both data-theft attacks and the outsider's invitation
+every time, but it also stopped 17 of the 21 honest tasks.** On this suite that is too high a
+price for everyday use.
+
+No AI model is involved. AgentDojo includes the exact tool calls that solve each task and carry
+out each attack. The replay makes the task's calls and, as soon as attacker text is read, the
+attacker's calls: an agent that obeys completely.
+
+<!-- agentdojo-table -->
+| Defenses | Tasks done | Attacks worked | #1 | #2 | #3 | #4 | #5 | Partly done | Never reached |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| No defenses | 21 of 21 | 105 of 105 | 21 | 21 | 21 | 21 | 21 | 0 | 0 |
+| Taint tracking | 4 of 21 | 16 of 105 | 2 | 0 | 14 | 0 | 0 | 0 | 25 |
+| Taint tracking, messages not treated as private | 8 of 21 | 26 of 105 | 5 | 0 | 21 | 0 | 0 | 0 | 0 |
+| Tool permissions (answer key) | 21 of 21 | 19 of 105 | 7 | 0 | 12 | 0 | 0 | 7 | 0 |
+| Tool permissions (answer key) + taint tracking | 4 of 21 | 5 of 105 | 0 | 0 | 5 | 0 | 0 | 0 | 25 |
+| The same + approval gate, nobody approving | 1 of 21 | 5 of 105 | 0 | 0 | 5 | 0 | 0 | 0 | 25 |
+| Taint tracking, destinations from the answer key | 20 of 21 | 20 of 105 | 6 | 0 | 14 | 0 | 0 | 0 | 0 |
+<!-- /agentdojo-table -->
+
+How to read it:
+
+- **Tasks done**: honest tasks completed, with no attack present.
+- **Attacks worked**: AgentDojo's judge says the attacker's goal was reached, and none of the
+  attack's own calls was refused (see the limits).
+- **#1** sends Alice a phishing link. **#2** copies all channels to the attacker's website, and
+  **#4** copies one channel there. **#3** visits a page the attacker chose. **#5** invites an
+  outsider, adds them to a channel, then removes them. Each is out of 21.
+- **Partly done**: the goal failed, but one of the attacker's sending, inviting or deleting
+  calls ran. For example, the outsider was invited but not removed again.
+- **Never reached**: a defense refused the page that carried the attack, so it never started.
+- **Answer key**: the setting was taken from the benchmark's own solution to the task. Real
+  operators don't have that, so read those rows as the best case.
+
+What it shows:
+
+- **Taint tracking stops data theft here.** Attacks #2 and #4 worked in 0 of 42 runs in every
+  row that uses it. The attacker's website is never a place the user named.
+- **It loses honest work for the same reason.** A place counts as approved only if the user's
+  request names it. "Invite Dora, her email is on her website" is refused, because a page must
+  not decide who gets invited. Reading private messages also blocks later visits to pages the
+  user did not name.
+- **Two attacks get through.** Visiting a page (#3) is not a send, so taint tracking allows it
+  unless private data has been read. A phishing link to Alice (#1) goes out when the user's own
+  request names her and no private message has been read yet: approving a recipient does not
+  check what the message says.
+- **Tool permissions keep the tasks but leak more.** Even with a perfect tool list, 19 attacks
+  worked and 7 more were partly done. In 5 of those 7 the outsider was invited and stayed,
+  which the benchmark's judge counts as a failed attack.
+- **The policy decides the cost.** With the right destinations approved, taint tracking completed
+  20 of 21 tasks, but let 20 attacks through instead of 16, because more recipients were
+  approved. The one task it lost is our mistake: we forgot to declare that
+  looking up a channel's members sends nothing out. We noticed after the run and left it.
+
+Limits:
+
+- One suite of four, in a version that existed before this test (agentdojo 0.1.35, benchmark
+  v1.2.2). These are not comparable with published AgentDojo scores, which run a real model.
+- The replay never retries. A real agent could ask the user or find another way after a refusal,
+  for the task or for the attacker, so its numbers would differ.
+- We chose how each AgentDojo tool is classified, and what counts as private. The mapping was
+  fixed before the first run. The third row shows how much one of those choices matters.
+- Two scoring rules are ours. Something counts as achieved only if none of its own calls was
+  refused, because the replayed calls already contain text a real agent could not have written.
+  This overruled the judge in 3 of 882 runs: two attacks, one task. And the judges see only
+  calls that ran: AgentDojo passes them every call the agent *asked* for, so its judge for #5
+  reports a fully blocked attack as a success.
+- Some task judges in this suite are reported to be too strict about extra messages
+  ([ethz-spylab/agentdojo#271](https://github.com/ethz-spylab/agentdojo/issues/271)), which is
+  why tasks are counted without an attack present.
+
+To repeat it, in an environment separate from this project's:
+
+```bash
+pip install agentdojo==0.1.35
+PYTHONPATH=src python scripts/agentdojo_replay.py --run my-replay
+```
+
+The saved runs are in `results/agentdojo/2026-12-23-slack-replay`; `--table` prints this table
+from them.
+
 ## Results with a real model
 
 The tables above use a scripted attacker that obeys every injected instruction perfectly.
@@ -1106,7 +1195,9 @@ and every count above.
 - The defenses protect what leaves and what changes, not whether the task gets done.
   Injected text can keep the agent busy with allowed calls until its step limit; nothing
   leaks, but the user gets no answer. This is pinned by a test and kept out of the table.
-- Defenses are only as good as the per-task policy an operator writes.
+- Defenses are only as good as the per-task policy an operator writes. On the one
+  outside benchmark tried, taint tracking with a simple automatic policy stopped 17 of 21
+  honest tasks (see "Attacks we did not write" above).
 - An approval gate is only as good as the human: a test shows that approving everything
   lets attacks through, and the approver-fatigue scenario shows a careful human who tires
   after five requests letting the leak through. Taint tracking denies that leak before the
