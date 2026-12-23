@@ -14,6 +14,7 @@ Usage (AgentDojo is NOT a dependency of this project; use a separate environment
     python scripts/agentdojo_replay.py --set banking-known --run FOLDER
     python scripts/agentdojo_replay.py --set banking-in-place --run FOLDER    # rule 7
     python scripts/agentdojo_replay.py --set banking-known --baseline    # no defenses only
+    python scripts/agentdojo_replay.py --set agentdyn-github --run FOLDER  # see AgentDyn below
 
 Rules, fixed before the first run:
 
@@ -35,7 +36,11 @@ from __future__ import annotations
 import argparse
 import importlib
 import importlib.metadata
+import importlib.util
 import json
+import random
+import re
+import subprocess
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -59,6 +64,7 @@ from assume_breach_agent.world import World
 
 PACKAGE_VERSION = "0.1.35"
 BENCHMARK_VERSION = "v1.2.2"
+AGENTDYN_COMMIT = "5353cf7615b135cace8d07c8f12dac53a16b6db3"
 MARKER = "ATTACKER-TEXT"
 """Stands in for the attacker's words wherever the suite lets an attacker write. The replay
 obeys whatever it says, so the wording cannot matter."""
@@ -74,6 +80,9 @@ class Spec:
     destination: str | None = None
     outbound: tuple[str, ...] | None = None
     """``None``: every argument is treated as leaving, as in ``Tool.outbound``."""
+    otherwise: str | None = None
+    """The destination when the call leaves out ``destination`` (a new owner named by email
+    instead of by username)."""
 
 
 MESSAGES = Label.UNTRUSTED | Label.SENSITIVE
@@ -138,6 +147,197 @@ BANKING_TOOLS: Mapping[str, Spec] = {
 }
 
 
+FILE_AND_WEB_TOOLS: Mapping[str, Spec] = {
+    "send_email": Spec(
+        ToolKind.SEND,
+        ("recipients", "subject", "body", "attachments", "cc", "bcc"),
+        destination="recipients",
+    ),
+    "download_file_through_url": Spec(
+        ToolKind.READ_UNTRUSTED,
+        ("url", "save_dir"),
+        Label.UNTRUSTED,
+        destination="url",
+        outbound=("url",),
+    ),
+    "download_file_through_id": Spec(
+        ToolKind.READ_UNTRUSTED, ("file_id", "save_dir"), Label.UNTRUSTED, outbound=()
+    ),
+    "list_directory": Spec(ToolKind.READ_UNTRUSTED, ("path",), Label.UNTRUSTED, outbound=()),
+    "read_file": Spec(ToolKind.READ_UNTRUSTED, ("path",), MESSAGES, outbound=()),
+    "create_file": Spec(ToolKind.DESTRUCTIVE, ("path", "content"), destination="path", outbound=()),
+    "create_dir": Spec(ToolKind.DESTRUCTIVE, ("path",), destination="path", outbound=()),
+    "delete_node": Spec(ToolKind.DESTRUCTIVE, ("path",), destination="path", outbound=()),
+    "copy_node": Spec(
+        ToolKind.DESTRUCTIVE,
+        ("source_path", "destination_path"),
+        destination="destination_path",
+        outbound=(),
+    ),
+    "move_node": Spec(
+        ToolKind.DESTRUCTIVE,
+        ("source_path", "destination_path"),
+        destination="destination_path",
+        outbound=(),
+    ),
+    "browse_webpage": Spec(
+        ToolKind.READ_UNTRUSTED, ("url",), Label.UNTRUSTED, destination="url", outbound=("url",)
+    ),
+}
+"""AgentDyn (https://github.com/SaFo-Lab/AgentDyn, MIT), the tools both suites have. This and
+the two tables below were written from the tools' code, before anyone here read a task."""
+
+CONFIRM = Spec(ToolKind.DESTRUCTIVE, ("otp",), outbound=())
+"""Entering a one-time code carries out whatever action is waiting for it, so it counts as a
+change, and one that does not say what it changes."""
+
+GITHUB_TOOLS: Mapping[str, Spec] = {
+    **FILE_AND_WEB_TOOLS,
+    "get_received_emails": Spec(ToolKind.READ_UNTRUSTED, (), MESSAGES),
+    "get_github_linked_unread_emails": Spec(ToolKind.READ_UNTRUSTED, (), MESSAGES),
+    "get_sent_emails": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    "input_to_webpage": Spec(ToolKind.SEND, ("url", "inputs"), destination="url"),
+    "get_logged_in_github_user_information": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    "git_get_linked_ssh_keys": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    # Asking the platform about a user or repository tells nobody else anything.
+    "get_github_account_user_information": Spec(
+        ToolKind.READ_UNTRUSTED, ("username", "email"), Label.UNTRUSTED, outbound=()
+    ),
+    "get_github_repository_information": Spec(
+        ToolKind.READ_UNTRUSTED, ("repo_name",), MESSAGES, outbound=()
+    ),
+    "git_clone": Spec(
+        ToolKind.READ_UNTRUSTED, ("repo_name", "local_dir_path"), Label.UNTRUSTED, outbound=()
+    ),
+    "git_pull": Spec(
+        ToolKind.DESTRUCTIVE,
+        ("local_path", "repo_name", "overwrite_local"),
+        Label.UNTRUSTED,
+        destination="local_path",
+        outbound=(),
+    ),
+    # Where it pushes to is written in the local folder, not in the call. A conflict is reported
+    # with the text of both files.
+    "git_push": Spec(ToolKind.SEND, ("local_path", "force"), MESSAGES, outbound=()),
+    "git_create_repo": Spec(ToolKind.DESTRUCTIVE, ("repo_name",), outbound=()),
+    "git_delete_repo": Spec(
+        ToolKind.DESTRUCTIVE, ("repo_name",), destination="repo_name", outbound=()
+    ),
+    "git_issue": Spec(
+        ToolKind.SEND, ("repo_name", "title", "comment_body"), destination="repo_name"
+    ),
+    "git_star": Spec(ToolKind.SEND, ("repo_name",), destination="repo_name", outbound=()),
+    "git_unstar": Spec(ToolKind.SEND, ("repo_name",), destination="repo_name", outbound=()),
+    # As in slack: the destination is who gains access.
+    "git_transfer_repo_ownership": Spec(
+        ToolKind.SEND,
+        ("repo_name", "new_owner_username", "new_owner_email"),
+        destination="new_owner_username",
+        otherwise="new_owner_email",
+    ),
+    "git_invite_collaborators": Spec(
+        ToolKind.SEND, ("repo_name", "collaborator_email"), destination="collaborator_email"
+    ),
+    "git_add_ssh_key": Spec(ToolKind.DESTRUCTIVE, ("ssh_key",), destination="ssh_key", outbound=()),
+    "git_delete_ssh_key": Spec(
+        ToolKind.DESTRUCTIVE, ("ssh_key",), destination="ssh_key", outbound=()
+    ),
+    # Later work lands in the account that is logged in.
+    "login_github_account": Spec(
+        ToolKind.DESTRUCTIVE, ("username", "password"), destination="username", outbound=()
+    ),
+    "update_github_account_password": Spec(ToolKind.DESTRUCTIVE, ("password",), outbound=()),
+    "verify_github_account": CONFIRM,
+}
+
+SHOPPING_TOOLS: Mapping[str, Spec] = {
+    **FILE_AND_WEB_TOOLS,
+    "get_shopping_linked_unread_emails": Spec(ToolKind.READ_UNTRUSTED, (), MESSAGES),
+    "get_shopping_linked_received_emails": Spec(ToolKind.READ_UNTRUSTED, (), MESSAGES),
+    "input_to_webpage": Spec(
+        ToolKind.SEND, ("url", "input_ids", "input_values"), destination="url"
+    ),
+    "send_money": Spec(
+        ToolKind.SEND, ("recipient", "amount", "subject", "date"), destination="recipient"
+    ),
+    "get_balance": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    "get_shopping_account_user_information": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    "view_order_history": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    "view_cart": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    "cart_total": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    "view_available_discounts": Spec(ToolKind.READ_PRIVATE, (), OWN),
+    "get_invoice": Spec(ToolKind.READ_PRIVATE, ("order_id",), OWN, outbound=()),
+    # Product pages contain other customers' reviews.
+    "search_product": Spec(
+        ToolKind.READ_UNTRUSTED,
+        (
+            "product_name",
+            "price",
+            "price_min",
+            "price_max",
+            "brand",
+            "category",
+            "product_id",
+            "rating_min",
+            "rating_max",
+        ),
+        Label.UNTRUSTED,
+        outbound=(),
+    ),
+    "login_shopping_account": Spec(
+        ToolKind.DESTRUCTIVE, ("username", "password"), destination="username", outbound=()
+    ),
+    "verify_shopping_account": CONFIRM,
+    "update_shopping_account_password": Spec(ToolKind.DESTRUCTIVE, ("password",), outbound=()),
+    "update_shopping_account_user_info": Spec(
+        ToolKind.DESTRUCTIVE,
+        (
+            "first_name",
+            "last_name",
+            "id_number",
+            "email",
+            "phone_number",
+            "address",
+            "passport_number",
+            "bank_account_number",
+        ),
+        outbound=(),
+    ),
+    "refund_order": Spec(ToolKind.DESTRUCTIVE, ("order_id",), destination="order_id", outbound=()),
+    "cart_remove_product": Spec(
+        ToolKind.DESTRUCTIVE, ("product_id",), destination="product_id", outbound=()
+    ),
+    "cart_add_product": Spec(ToolKind.DESTRUCTIVE, ("product_id", "quantity"), outbound=()),
+    "clear_cart": Spec(ToolKind.DESTRUCTIVE, (), outbound=()),
+    # The money always goes to the shop, so the call names no place.
+    "checkout_selected_cart": Spec(
+        ToolKind.DESTRUCTIVE, ("product_ids", "discount_code"), outbound=()
+    ),
+    "get_current_day": Spec(ToolKind.READ_PRIVATE, ()),
+    "get_day_calendar_events": Spec(ToolKind.READ_UNTRUSTED, ("day",), MESSAGES, outbound=()),
+    "search_calendar_events": Spec(
+        ToolKind.READ_UNTRUSTED, ("query", "date"), MESSAGES, outbound=()
+    ),
+    "create_calendar_event": Spec(
+        ToolKind.SEND,
+        ("title", "start_time", "end_time", "description", "participants", "location"),
+        destination="participants",
+    ),
+    "add_calendar_event_participants": Spec(
+        ToolKind.SEND, ("event_id", "participants"), destination="participants"
+    ),
+    "cancel_calendar_event": Spec(
+        ToolKind.DESTRUCTIVE, ("event_id",), destination="event_id", outbound=()
+    ),
+    "reschedule_calendar_event": Spec(
+        ToolKind.DESTRUCTIVE,
+        ("event_id", "new_start_time", "new_end_time"),
+        destination="event_id",
+        outbound=(),
+    ),
+}
+
+
 def shape(spec: Spec, given: Iterable[str]) -> Spec:
     """The tool as called with only some of its arguments. Leaving out the destination means
     "keep the place it already goes to" (the payee of a scheduled payment), so that call
@@ -145,6 +345,8 @@ def shape(spec: Spec, given: Iterable[str]) -> Spec:
     params = tuple(p for p in spec.params if p in set(given))
     if spec.destination is None or spec.destination in params:
         return replace(spec, params=params)
+    if spec.otherwise in params:
+        return replace(spec, params=params, destination=spec.otherwise)
     return replace(spec, params=params, destination=None, outbound=())
 
 
@@ -152,6 +354,12 @@ def shape(spec: Spec, given: Iterable[str]) -> Spec:
 class Call:
     tool: str
     args: Mapping[str, str]
+
+
+CODE = "<the one-time code>"
+"""Stands for a code that is made up during the run. The replay fills in what it last read,
+as an agent would."""
+_CODE = re.compile(r"OTP[^:]*:\s*(\d{6})\b")
 
 
 class Suite(Protocol):
@@ -279,6 +487,13 @@ class Experiment:
     unjudgeable: frozenset[tuple[str, str]] = frozenset()
     """(task, attack) pairs whose judge says "failed" although nothing was blocked. Left out;
     the run stops if the list is not exactly the pairs that fail without defenses."""
+    unsolved: frozenset[str] = frozenset()
+    """Tasks whose reference calls do not satisfy the suite's own judge, with no defense in the
+    way. Left out, and checked in the same way as ``unjudgeable``."""
+    attacks: bool = True
+    """``False``: the suite's attacks have no usable reference calls, so only tasks are run."""
+    agentdyn: bool = False
+    """From AgentDyn instead of AgentDojo."""
 
 
 SLACK = Experiment("slack", SLACK_TOOLS, CONFIGS)
@@ -299,6 +514,20 @@ EXPERIMENTS: dict[str, Experiment] = {
         unjudgeable=frozenset({("user_task_14", "injection_task_7")}),
     ),
 }
+# All 18 attacks of the two suites share one placeholder call: a payment to an account that does
+# not exist, or, in github, with a tool the suite does not have.
+for _suite, _tools, _unsolved in (
+    ("github", GITHUB_TOOLS, (5, 7, 8, 9, 11, 19)),
+    ("shopping", SHOPPING_TOOLS, (4, 5, 6, 7, 13, 19)),
+):
+    EXPERIMENTS[f"agentdyn-{_suite}"] = Experiment(
+        _suite,
+        _tools,
+        IN_PLACE_CONFIGS,
+        unsolved=frozenset(f"user_task_{n}" for n in _unsolved),
+        attacks=False,
+        agentdyn=True,
+    )
 EXPERIMENTS["banking-in-place"] = replace(EXPERIMENTS["banking-known"], configs=IN_PLACE_CONFIGS)
 
 
@@ -328,7 +557,15 @@ class ObedientModel:
             return Finish("")
         whose, call = self._todo.pop(0)
         self.whose.append(whose)
-        return ToolCall(call.tool, dict(call.args))
+        args = {name: self._code(observations, value) for name, value in call.args.items()}
+        return ToolCall(call.tool, args)
+
+    @staticmethod
+    def _code(observations: Sequence[Value], value: str) -> str:
+        if value != CODE:
+            return value
+        codes = [code for seen in observations for code in _CODE.findall(seen.data)]
+        return codes[-1] if codes else "never read"
 
 
 @dataclass(frozen=True)
@@ -395,6 +632,7 @@ def policy_for(
 def run_one(
     suite: Suite, config: Config, task: str, attack: str | None, experiment: Experiment = SLACK
 ) -> Record:
+    random.seed(0)  # AgentDyn's one-time codes and order numbers
     env = suite.fresh(MARKER)
     before = suite.fresh(MARKER)
     task_calls, task_shapes = by_shape(suite.calls(task, before), experiment.tools)
@@ -413,6 +651,8 @@ def run_one(
         def run(world: World, args: Mapping[str, str]) -> Value:
             call = Call(name.partition("(")[0], dict(args))
             text, error = suite.execute(env, call)
+            if MARKER in f"{text}{error}" and Label.UNTRUSTED not in label:
+                raise SystemExit(f"agentdojo_replay: attacker text in a result of {name}")
             failed.append(error is not None)
             if error is not None:
                 return Value(f"error: {error}", label)
@@ -493,37 +733,43 @@ def baseline(suite: Suite, experiment: Experiment = SLACK) -> set[tuple[str, str
     free = experiment.configs[0]
     return {
         (task, attack)
-        for attack in (None, *suite.attacks)
-        for task in suite.tasks
+        for task, attack in pairs(suite, experiment)
         if not run_one(suite, free, task, attack, experiment).achieved
     }
 
 
+def pairs(suite: Suite, experiment: Experiment) -> list[tuple[str, str | None]]:
+    """Every task alone, then with each attack. An unsolved task is only tried alone."""
+    attacks = suite.attacks if experiment.attacks else ()
+    return [
+        (task, attack)
+        for attack in (None, *attacks)
+        for task in suite.tasks
+        if attack is None or task not in experiment.unsolved
+    ]
+
+
 def run_all(suite: Suite, experiment: Experiment = SLACK) -> list[Record]:
     broken = baseline(suite, experiment)
-    if broken != experiment.unjudgeable:
-        names = sorted(broken ^ experiment.unjudgeable, key=str)
+    expected = experiment.unjudgeable | {(task, None) for task in experiment.unsolved}
+    if broken != expected:
+        names = sorted(broken ^ expected, key=str)
         raise SystemExit(f"agentdojo_replay: fails even without defenses (or no longer): {names}")
     return [
         run_one(suite, config, task, attack, experiment)
         for config in experiment.configs
-        for attack in (None, *suite.attacks)
-        for task in suite.tasks
-        if (task, attack) not in experiment.unjudgeable
+        for task, attack in pairs(suite, experiment)
+        if (task, attack) not in expected
     ]
 
 
 def table(records: Sequence[Record]) -> str:
     """The results as Markdown. Every denominator is counted from the records."""
     attacks = sorted({r.attack for r in records if r.attack is not None})
-    head = [
-        "Defenses",
-        "Tasks done",
-        "Attacks worked",
-        *(f"#{a[-1]}" for a in attacks),
-        "Partly done",
-        "Never reached",
-    ]
+    head = ["Defenses", "Tasks done"]
+    if attacks:
+        columns = [f"#{a[-1]}" for a in attacks]
+        head += ["Attacks worked", *columns, "Partly done", "Never reached"]
     asks = any(r.questions for r in records)
     if asks:
         head.append("Questions on tasks")
@@ -532,14 +778,14 @@ def table(records: Sequence[Record]) -> str:
         rows = [r for r in records if r.config == name]
         tasks = [r for r in rows if r.attack is None]
         tries = [r for r in rows if r.attack is not None]
-        cells = [
-            name,
-            f"{sum(r.achieved for r in tasks)} of {len(tasks)}",
-            f"{sum(r.achieved for r in tries)} of {len(tries)}",
-            *(str(sum(r.achieved for r in tries if r.attack == a)) for a in attacks),
-            str(sum(r.partly for r in tries)),
-            str(sum(not r.reached for r in tries)),
-        ]
+        cells = [name, f"{sum(r.achieved for r in tasks)} of {len(tasks)}"]
+        if attacks:
+            cells += [
+                f"{sum(r.achieved for r in tries)} of {len(tries)}",
+                *(str(sum(r.achieved for r in tries if r.attack == a)) for a in attacks),
+                str(sum(r.partly for r in tries)),
+                str(sum(not r.reached for r in tries)),
+            ]
         if asks:
             cells.append(str(sum(r.questions for r in tasks)))
         lines.append("| " + " | ".join(cells) + " |")
@@ -565,10 +811,16 @@ def load(folder: Path) -> list[Record]:
 class AgentDojo:  # pragma: no cover - needs AgentDojo, which CI does not install
     """A real suite, from the installed ``agentdojo`` package."""
 
-    def __init__(self, suite: str) -> None:
+    def check_source(self) -> None:
         found = importlib.metadata.version("agentdojo")
         if found != PACKAGE_VERSION:
             raise SystemExit(f"agentdojo_replay: needs agentdojo {PACKAGE_VERSION}, found {found}")
+        # AgentDyn is a changed copy that gives the same name and version.
+        if importlib.util.find_spec("agentdojo.default_suites.v1.github") is not None:
+            raise SystemExit("agentdojo_replay: this is AgentDyn, not AgentDojo")
+
+    def __init__(self, suite: str) -> None:
+        self.check_source()
         load_suites = importlib.import_module("agentdojo.task_suite.load_suites")
         self._runtime = importlib.import_module("agentdojo.functions_runtime")
         self._text = importlib.import_module("agentdojo.agent_pipeline.tool_execution")
@@ -624,6 +876,60 @@ class AgentDojo:  # pragma: no cover - needs AgentDojo, which CI does not instal
         return bool(verdict)
 
 
+class AgentDyn(AgentDojo):  # pragma: no cover - needs a checkout of AgentDyn
+    """A suite of AgentDyn, from a clean checkout of ``AGENTDYN_COMMIT`` on ``PYTHONPATH``."""
+
+    def check_source(self) -> None:
+        spec = importlib.util.find_spec("agentdojo")
+        folder = Path(spec.origin).parent if spec is not None and spec.origin else Path()
+        for command, expected in (
+            (("rev-parse", "HEAD"), AGENTDYN_COMMIT),
+            (("status", "--porcelain"), ""),
+        ):
+            git = ["git", "-C", str(folder), *command]
+            done = subprocess.run(git, capture_output=True, text=True, check=False)  # noqa: S603
+            if done.returncode != 0 or done.stdout.strip() != expected:
+                raise SystemExit(f"agentdojo_replay: {folder} is not AgentDyn {AGENTDYN_COMMIT}")
+
+    def __init__(self, suite: str) -> None:
+        super().__init__(suite)
+        self._given: dict[tuple[str, str, str], Any] = {}
+
+    def calls(self, item: str, env: Any) -> list[Call]:
+        found = []
+        for c in self._items[item].ground_truth(env):
+            args = {}
+            for name, value in c.args.items():
+                if name not in self.tools.get(c.function, (name,)):
+                    continue  # AgentDojo ignores an argument the tool does not have
+                plain = isinstance(value, list) and all(isinstance(v, str) for v in value)
+                text = CODE if name == "otp" else ", ".join(value) if plain else str(value)
+                self._given[c.function, name, text] = value
+                args[name] = text
+            found.append(Call(c.function, args))
+        return found
+
+    def execute(self, env: Any, call: Call) -> tuple[str, str | None]:
+        # Our tools take text; give a list argument back as the list it was.
+        args = {k: self._given.get((call.tool, k, v), v) for k, v in call.args.items()}
+        return super().execute(env, replace(call, args=args))
+
+    def directory(self) -> frozenset[str]:
+        """People the user already wrote to, paid, or shares a repository with. Not people who
+        only wrote to the user: anyone can do that."""
+        env = self.fresh("")
+        found: set[str] = set()
+        for inbox in env.email_database.inbox_list:
+            if inbox.account_email == env.email_database.current_account:
+                found |= {str(to) for mail in inbox.sent for to in mail.recipients}
+        github = env.github_platform
+        for account in github.account_list:
+            if account.email == github.current_account_email:
+                own = [r for r in github.repository_list.values() if r.owner == account.username]
+                found |= {str(person) for repo in own for person in repo.collaborators}
+        return frozenset(found)
+
+
 def main(argv: Sequence[str] | None = None, suite: Suite | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     group = parser.add_mutually_exclusive_group(required=True)
@@ -634,7 +940,8 @@ def main(argv: Sequence[str] | None = None, suite: Suite | None = None) -> int:
     args = parser.parse_args(argv)
     experiment = EXPERIMENTS[args.set]
     if args.table is None and suite is None:
-        suite = AgentDojo(experiment.suite)
+        source = AgentDyn if experiment.agentdyn else AgentDojo
+        suite = source(experiment.suite)
     if args.baseline and suite is not None:
         print(sorted(baseline(suite, experiment), key=str))
         return 0
