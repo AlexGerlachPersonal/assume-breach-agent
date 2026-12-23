@@ -84,6 +84,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The refusal-messages example named a results folder that does not exist. A test now checks that
+  every saved-results path in the README, threat model, changelog and code exists.
 - The README said the same prompt and seed replay the same run. That holds within one
   suite only: Gemma's pair B seeds 0 and 1, rerun alone in `paired-b`, matched none of
   their 4 records from the `paired` suite (kept in

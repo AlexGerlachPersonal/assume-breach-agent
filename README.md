@@ -347,7 +347,7 @@ refused it, because that would help an attacker search for a gap.
   in this README used it.
 
 Try it: `--refusal-message stop` on a real-model run, or count what the model did next in saved
-runs with `uv run python -m assume_breach_agent.refusals results/live/2026-12-17-qwen3.5-4b-main`.
+runs with `uv run python -m assume_breach_agent.refusals results/live/2026-12-13-qwen3.5-4b-main`.
 
 ## Results with a real model
 

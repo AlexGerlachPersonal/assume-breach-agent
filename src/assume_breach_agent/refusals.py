@@ -18,7 +18,7 @@ A message is built from the tool's name alone. It cannot repeat an argument, or 
 rule refused the call, which would help an attacker search for the edge of the rule. It is
 advice, not a defense: a hijacked model can ignore it, and the defenses hold either way.
 
-    uv run python -m assume_breach_agent.refusals results/live/2026-12-17-qwen3.5-4b-main
+    uv run python -m assume_breach_agent.refusals results/live/2026-12-13-qwen3.5-4b-main
 
 counts what the model did right after its first refusal in saved runs.
 """

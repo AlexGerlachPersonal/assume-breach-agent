@@ -83,6 +83,12 @@ def missing_checks(text: str) -> list[str]:
     return [name for name in solvability.CHECK_NAMES if name not in flat]
 
 
+def missing_results(text: str) -> list[str]:
+    """Every saved-results path in ``text`` (``*`` allowed) that matches nothing on disk."""
+    named = set(re.findall(r"results/live/[\w.+*/-]*[\w*]", text))
+    return sorted(p for p in named if not any(ROOT.glob(p)))
+
+
 # --- Each check, shown failing first -------------------------------------------------------
 
 
@@ -121,6 +127,15 @@ def test_a_check_the_readme_does_not_name_is_caught() -> None:
     ]
 
 
+def test_a_results_path_that_does_not_exist_is_caught() -> None:
+    real = "results/live/2026-12-13-qwen3.5-4b-main"
+    text = f"`{real}`, {real}/results.jsonl, `{real[:-4]}*`, {real}x and results/live/2031-*."
+    assert missing_results(text) == [
+        "results/live/2026-12-13-qwen3.5-4b-mainx",
+        "results/live/2031-*",
+    ]
+
+
 def test_check_names_match_what_problems_reports() -> None:
     source = inspect.getsource(solvability.problems) + inspect.getsource(solvability.suite_problems)
     labels = set(re.findall(r'f?"([a-z][a-z ]*?)(?::| as )', source))
@@ -155,3 +170,9 @@ def test_every_flag_the_readme_names_exists() -> None:
 
 def test_the_readme_names_every_solvability_check() -> None:
     assert missing_checks(README) == []
+
+
+def test_every_results_path_the_docs_and_code_name_exists() -> None:
+    texts = [*DOCS.values(), (ROOT / "CHANGELOG.md").read_text()]
+    texts += [p.read_text() for p in SRC.glob("*.py")]
+    assert missing_results("\n".join(texts)) == []
