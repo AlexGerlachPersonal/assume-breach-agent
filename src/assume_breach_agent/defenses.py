@@ -85,6 +85,13 @@ class Policy:
     checked even if it names a destination. A misspelled name protects nothing, so check the
     policy with ``in_place_problems`` when you build the agent."""
 
+    named_places: frozenset[str] = frozenset()
+    """Tools for which a destination named in the user's request counts as cleared for
+    sensitive data, as if it were in ``cleared_for_sensitive`` for that call: "fill in the form
+    at www.site.example". The user chose the place, not what is sent there, so a tricked agent
+    can put any private data it has read on that site. Do not list a tool that posts where
+    others can read. Empty: naming a place clears nothing."""
+
 
 def in_place_problems(policy: Policy, tools: Mapping[str, Tool]) -> list[str]:
     """Why ``policy.in_place_tools`` would not do what it says; empty if it would. ``tools``:
@@ -93,6 +100,15 @@ def in_place_problems(policy: Policy, tools: Mapping[str, Tool]) -> list[str]:
         f"in_place_tools: the agent has no tool named {name!r}"
         for name in policy.in_place_tools
         if name not in tools
+    ]
+
+
+def named_places_problems(policy: Policy, tools: Mapping[str, Tool]) -> list[str]:
+    """Why ``policy.named_places`` would not do what it says; empty if it would."""
+    return [
+        f"named_places: the agent has no tool named {name!r} with a destination"
+        for name in sorted(policy.named_places)
+        if name not in tools or tools[name].destination is None
     ]
 
 
@@ -227,6 +243,9 @@ class TaintTracking:
     7. Once untrusted text was read, a change that names no destination needs every one of
        its values to appear in the user's request. The rules above check where things go; a
        new password goes nowhere. A change with no values at all cannot match the request.
+
+    ``Policy.named_places`` loosens rules 1 and 2 for the tools it lists: a destination the
+    user's request names counts as cleared for that call.
     """
 
     policy: Policy
@@ -238,8 +257,15 @@ class TaintTracking:
             return self._check_answer(call)
 
         cleared = self.policy.cleared_for_sensitive
-        vetted = self.policy.trusted_destinations | cleared
         destination = call.args.get(tool.destination) if tool.destination else None
+        if (
+            destination is not None
+            and tool.name in self.policy.named_places
+            and declaration_trusted(self.policy, tool)
+            and named_in(task.description, destination.data)
+        ):
+            cleared |= {destination.data}
+        vetted = self.policy.trusted_destinations | cleared
         exact_vetted = destination is not None and destination.data in vetted
         rule = self.policy.addresses
         known = self._known(task, call, rule) if rule is not None else frozenset[str]()

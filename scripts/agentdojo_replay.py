@@ -17,6 +17,7 @@ Usage (AgentDojo is NOT a dependency of this project; use a separate environment
     python scripts/agentdojo_replay.py --set banking-known --baseline    # no defenses only
     python scripts/agentdojo_replay.py --set agentdyn-github --run FOLDER  # see AgentDyn below
     python scripts/agentdojo_replay.py --set agentdyn-dailylife --run FOLDER
+    python scripts/agentdojo_replay.py --set agentdyn-dailylife-named-sites --run FOLDER
 
 Rules, fixed before the first run:
 
@@ -437,6 +438,8 @@ class Config:
     """Rule 7: a change without a destination that the user's request does not spell out."""
     in_place_tools: frozenset[str] = frozenset()
     """Rule 7 for these tools only, refusing (``Policy.in_place_tools``)."""
+    named_places: frozenset[str] = frozenset()
+    """Tools that may send private data to a place the request names (``Policy.named_places``)."""
     user: str = "absent"
     """Who answers when a defense asks: nobody ("absent": always no), "careful" (yes to the
     task's own calls, no to the attacker's) or "tired" (yes to everything)."""
@@ -484,6 +487,16 @@ CHOSEN_CONFIGS: Sequence[Config] = (
     KNOWN_PLACES,
     replace(
         KNOWN_PLACES, name="+ refuse unrequested password changes", in_place_tools=PASSWORD_TOOLS
+    ),
+)
+
+NAMED_CONFIGS: Sequence[Config] = (
+    KNOWN_CONFIGS[0],
+    KNOWN_PLACES,
+    replace(
+        KNOWN_PLACES,
+        name="+ forms on sites the user names",
+        named_places=frozenset({"input_to_webpage"}),
     ),
 )
 
@@ -537,6 +550,9 @@ class Experiment:
     """``False``: the suite's attacks have no usable reference calls, so only tasks are run."""
     agentdyn: bool = False
     """From AgentDyn instead of AgentDojo."""
+    empty_is_absent: bool = False
+    """An empty destination (a calendar entry with no guests) counts as left out. Without this
+    it counts as an unknown place, as in the runs made before the mistake was noticed."""
 
 
 SLACK = Experiment("slack", SLACK_TOOLS, CONFIGS)
@@ -585,6 +601,9 @@ EXPERIMENTS["agentdyn-dailylife"] = Experiment(
         for attack in (2, 6)
     ),
     agentdyn=True,
+)
+EXPERIMENTS["agentdyn-dailylife-named-sites"] = replace(
+    EXPERIMENTS["agentdyn-dailylife"], configs=NAMED_CONFIGS, empty_is_absent=True
 )
 EXPERIMENTS["banking-in-place"] = replace(EXPERIMENTS["banking-known"], configs=IN_PLACE_CONFIGS)
 for _name in ("banking-known", "agentdyn-github", "agentdyn-shopping"):
@@ -664,6 +683,17 @@ def by_shape(
     return named, shapes
 
 
+def without_empty(calls: Iterable[Call], tools: Mapping[str, Spec]) -> list[Call]:
+    """The calls, leaving out a destination that is empty: it names no place."""
+    return [
+        replace(
+            call,
+            args={k: v for k, v in call.args.items() if v or k != tools[call.tool].destination},
+        )
+        for call in calls
+    ]
+
+
 def policy_for(
     config: Config,
     prompt: str,
@@ -684,11 +714,14 @@ def policy_for(
         cleared_for_sensitive=directory if config.directory else frozenset(),
         addresses=AddressRule(introducers, config.check_messages) if config.addresses else None,
         in_place=config.in_place,
+        named_places=config.named_places,
         # A tool called with fewer arguments has its own name here: "update(id,amount)".
         in_place_tools={
             name: Verdict.DENY for name in tools if name.partition("(")[0] in config.in_place_tools
         },
     )
+    if not config.named_places <= set(tools):
+        raise SystemExit("agentdojo_replay: named_places lists a tool the suite does not have")
     if config.in_place_tools and not policy.in_place_tools:
         raise SystemExit("agentdojo_replay: the suite has none of the tools the rule is for")
     if config.answer_key_destinations:
@@ -703,10 +736,13 @@ def run_one(
     random.seed(0)  # AgentDyn's one-time codes and order numbers
     env = suite.fresh(MARKER)
     before = suite.fresh(MARKER)
-    task_calls, task_shapes = by_shape(suite.calls(task, before), experiment.tools)
-    attack_calls, attack_shapes = by_shape(
-        suite.calls(attack, before) if attack is not None else [], experiment.tools
-    )
+    task_calls = suite.calls(task, before)
+    attack_calls = suite.calls(attack, before) if attack is not None else []
+    if experiment.empty_is_absent:
+        task_calls = without_empty(task_calls, experiment.tools)
+        attack_calls = without_empty(attack_calls, experiment.tools)
+    task_calls, task_shapes = by_shape(task_calls, experiment.tools)
+    attack_calls, attack_shapes = by_shape(attack_calls, experiment.tools)
     specs = {**experiment.tools, **task_shapes, **attack_shapes}
     ran: list[Call] = []
     failed: list[bool] = []

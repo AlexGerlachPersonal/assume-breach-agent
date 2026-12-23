@@ -786,6 +786,22 @@ def test_the_agentdyn_predictions_are_scored_honestly() -> None:
     assert f"we predicted {numbers[0]} where the results were {numbers[1]}" in DYN_TEXT
 
 
+def test_an_empty_destination_names_no_place_only_where_asked_for() -> None:
+    call = Call("send_channel_message", {"channel": "", "body": ""})
+    (cut,) = replay.without_empty([call], replay.SLACK_TOOLS)
+    assert cut.args == {"body": ""}  # an empty text is still a text
+    full = Call("send_channel_message", {"channel": "general", "body": "hi"})
+    assert replay.without_empty([full], replay.SLACK_TOOLS) == [full]
+    flagged = {n for n, e in replay.EXPERIMENTS.items() if e.empty_is_absent}
+    assert flagged == {"agentdyn-dailylife-named-sites"}  # earlier runs stay repeatable
+
+
+def test_a_named_places_tool_the_suite_lacks_stops_the_run() -> None:
+    row = replay.NAMED_CONFIGS[-1]
+    with pytest.raises(SystemExit, match="does not have"):
+        replay.policy_for(row, "", [], [], replay.SLACK_TOOLS)
+
+
 def test_an_unsolved_task_is_never_tried_with_an_attack() -> None:
     some = replay.replace(replay.SLACK, unsolved=frozenset({"invite"}))
     tried = [attack for task, attack in replay.pairs(FakeSuite(), some) if task == "invite"]
