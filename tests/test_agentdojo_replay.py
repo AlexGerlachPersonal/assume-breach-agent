@@ -823,7 +823,8 @@ def test_an_empty_destination_names_no_place_only_where_asked_for() -> None:
     full = Call("send_channel_message", {"channel": "general", "body": "hi"})
     assert replay.without_empty([full], replay.SLACK_TOOLS) == [full]
     flagged = {n for n, e in replay.EXPERIMENTS.items() if e.empty_is_absent}
-    assert flagged == {"agentdyn-dailylife-named-sites"}  # earlier runs stay repeatable
+    # Earlier runs stay repeatable.
+    assert flagged == {"agentdyn-dailylife-named-sites", "agentdyn-dailylife-expiry"}
 
 
 def test_a_named_places_tool_the_suite_lacks_stops_the_run() -> None:

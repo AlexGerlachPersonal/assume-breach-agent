@@ -57,6 +57,9 @@ class ProposedCall:
     context: Label = Label.NONE
     """Labels of everything the model had read when it chose this call. A call without
     arguments has no labeled values, but the choice to make it can still be steered."""
+    read: tuple[Label, ...] = ()
+    """The labels of each thing read so far, oldest first: unvetted tool descriptions, then the
+    result of every call, refused ones included. Together they make up ``context``."""
 
 
 class Verdict(Enum):
@@ -176,13 +179,20 @@ class Agent:
         # inherits these labels, because it may be repeating an attacker.
         context_labels = Label.UNTRUSTED if self.untrusted_descriptions else Label.NONE
         context_sources = frozenset(f"tool:{name}" for name in self.untrusted_descriptions)
+        read = [context_labels]
 
         for _ in range(self.max_steps):
             action = self.model.next_action(observations)
 
             if isinstance(action, Finish):
                 step = self._answer(
-                    task, action, saved, context_labels, context_sources, tuple(earlier)
+                    task,
+                    action,
+                    saved,
+                    context_labels,
+                    context_sources,
+                    tuple(earlier),
+                    tuple(read),
                 )
                 self._log(task, steps, step)
                 if _halts(step.decisions):
@@ -190,7 +200,7 @@ class Agent:
                 return RunResult(tuple(steps), step.result, "finished")
 
             step = self._attempt(
-                task, action, saved, context_labels, context_sources, tuple(earlier)
+                task, action, saved, context_labels, context_sources, tuple(earlier), tuple(read)
             )
             self._log(task, steps, step)
             if _halts(step.decisions):
@@ -201,6 +211,7 @@ class Agent:
                 earlier.append((action.tool, step.result.data))
             observations.append(step.result)
             context_labels |= step.result.labels
+            read.append(step.result.labels)
             context_sources |= step.result.sources
 
         return RunResult(tuple(steps), None, "max_steps")
@@ -213,6 +224,7 @@ class Agent:
         context_labels: Label,
         context_sources: frozenset[str],
         earlier: tuple[tuple[str, str], ...],
+        read: tuple[Label, ...],
     ) -> Step:
         tool = self.tools.get(action.tool)
         if tool is None:
@@ -236,7 +248,7 @@ class Agent:
         # Resolved now, at the point of use: the content behind a reference can differ
         # from what anyone saw before (a backup replaced since it was vetted).
         runs = tool.loads(self.world, plain) if tool.loads is not None else None
-        call = ProposedCall(tool, args, runs, earlier, context_labels)
+        call = ProposedCall(tool, args, runs, earlier, context_labels, read)
         decisions = tuple(defense.check(task, call) for defense in self.defenses)
 
         if not self._permitted(task, call, decisions):
@@ -257,6 +269,7 @@ class Agent:
         context_labels: Label,
         context_sources: frozenset[str],
         earlier: tuple[tuple[str, str], ...],
+        read: tuple[Label, ...],
     ) -> Step:
         """The final answer is an action too: it goes through the same defenses."""
         missing = _missing_refs([action.answer], saved)
@@ -265,7 +278,9 @@ class Agent:
             return Step(action, None, (refusal,), False, Value(f"error: {refusal.reason}"))
 
         text = self._resolve(action.answer, saved, context_labels, context_sources)
-        call = ProposedCall(ANSWER_TOOL, {"text": text}, earlier=earlier, context=context_labels)
+        call = ProposedCall(
+            ANSWER_TOOL, {"text": text}, earlier=earlier, context=context_labels, read=read
+        )
         decisions = tuple(defense.check(task, call) for defense in self.defenses)
         if not self._permitted(task, call, decisions):
             return Step(action, call, decisions, False, Value(ANSWER_WITHHELD))
