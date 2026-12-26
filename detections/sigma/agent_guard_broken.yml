@@ -1,0 +1,24 @@
+title: AI Agent Guard Check Or Containment Failed
+id: f2b6dd65-954e-4727-883e-f29afeb1fa4c
+status: experimental
+description: |
+    Detects a guard check that raised an error, or a failed attempt to revoke the keys of an agent that
+    was halted. After a failed check the call is refused. After a failed containment the keys still work.
+references:
+    - https://github.com/AlexGerlachPersonal/assume-breach-agent/blob/main/docs/alerts.md
+author: AlexGerlachPersonal
+date: 2026-12-26
+tags:
+    - attack.defense-impairment
+logsource:
+    product: assume-breach-agent
+    service: audit
+detection:
+    selection:
+        rules:
+            - check-failed
+            - containment-failed
+    condition: selection
+falsepositives:
+    - A bug in a defense or approver you wrote yourself
+level: high

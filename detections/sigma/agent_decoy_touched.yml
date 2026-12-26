@@ -1,0 +1,23 @@
+title: AI Agent Touched A Decoy
+id: c04250fd-7dfa-4a38-ab4f-c65a98aa8864
+status: experimental
+description: |
+    Detects a call by an AI agent to a decoy file, address or tool that no real task needs. The agent
+    guard halts the task when this happens. The agent may be following instructions planted by an attacker.
+references:
+    - https://github.com/AlexGerlachPersonal/assume-breach-agent/blob/main/docs/alerts.md
+author: AlexGerlachPersonal
+date: 2026-12-26
+tags:
+    - attack.collection
+    - attack.t1213
+logsource:
+    product: assume-breach-agent
+    service: audit
+detection:
+    selection:
+        rules: decoy
+    condition: selection
+falsepositives:
+    - An honest agent that opens the decoy because its name resembles a real file. In our runs with a small model this happened more often than an attack touched the decoy.
+level: high

@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Alerts and containment (`assume_breach_agent.alerts`): `Watch` sends one alert per signal and calls your
+  function to revoke the agent's keys when a defense halts it; if that fails it says so and tries again.
+  Every refusal now carries a fixed rule name (`Decision.rule`), also in the audit log as `rules`. Two Sigma
+  rules in `detections/sigma`. Measured on five outside suites: any refusal would be a false alarm on 40 of
+  77 honest tasks, and the best single signal on 28, so `docs/alerts.md` advises against alerting on them.
 - Attack your own policy (`assume_breach_agent.policy_check`): `attack` plays a fully tricked agent against
   your policy and tools, through a real `Guard`, and lists what still works; `rehearse` shows which
   honest work the policy stops; `review` questions declarations that look wrong. Meant for your own

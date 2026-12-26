@@ -203,11 +203,12 @@ The full list is in [Honest limitations](docs/limitations.md) and the
 |---|---|
 | [Use the guard](docs/use-the-guard.md) | How to put the checks in front of your own tools |
 | [Test your policy](docs/test-your-policy.md) | What a tricked agent could still do under your policy |
-| [Our own scenarios](docs/results-own-scenarios.md) | Every attack under every defense, hostile tools and targets, decoys, and agents that lie |
-| [Tasks and attacks we did not write](docs/results-outside-suites.md) | AgentDojo and AgentDyn, the optional settings, and what each one costs |
-| [Real models](docs/results-real-models.md) | More than 4,800 saved runs of Qwen3.5-4B and Gemma 4 E4B: what they did, and what they said |
+| [Alerts](docs/alerts.md) | When to alert somebody, and how to cut the agent off |
+| [Our own scenarios](docs/results-own-scenarios.md) | Every attack under every defense, decoys, and agents that lie |
+| [Tasks and attacks we did not write](docs/results-outside-suites.md) | AgentDojo and AgentDyn, and what each setting costs |
+| [Real models](docs/results-real-models.md) | More than 4,800 saved runs of Qwen3.5-4B and Gemma 4 E4B |
 | [Honest limitations](docs/limitations.md) | What these results can't tell you |
-| [Threat model](docs/threat-model.md) | Attackers, assumptions, each defense, and the mapping to MITRE ATLAS and OWASP |
+| [Threat model](docs/threat-model.md) | Attackers, assumptions, each defense, mapped to MITRE ATLAS and OWASP |
 | [Reproduce the results](docs/reproduce.md) | Commands for the tables, the tests and every p-value |
 | [Verify a release](docs/verify-a-release.md) | How to check that a download is really ours |
 | [Changelog](CHANGELOG.md) | What changed. The latest release is v0.4.0; `main` may be ahead of it |

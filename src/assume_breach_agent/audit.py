@@ -12,7 +12,7 @@ import hashlib
 import json
 from typing import TextIO
 
-from assume_breach_agent.agent import Step, Task
+from assume_breach_agent.agent import Step, Task, Verdict
 from assume_breach_agent.labels import Label, Value
 from assume_breach_agent.model import Finish
 
@@ -56,6 +56,10 @@ class AuditLog:
                     "rule": d.rule,
                 }
                 for d in step.decisions
+            ],
+            # The same facts in one flat list, for log searches that cannot look inside a list.
+            "rules": [
+                d.rule or d.defense for d in step.decisions if d.verdict is not Verdict.ALLOW
             ],
             "executed": step.executed,
             "result": describe(step.result),

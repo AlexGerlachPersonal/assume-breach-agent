@@ -133,6 +133,8 @@ A security check that lets calls through when it crashes is not a check. Each ro
 | The approver returns anything but `True` | refuses |
 | A policy names a tool that doesn't exist | raises an error when you build the guard |
 
+To hear about it, and to revoke the agent's keys when it touches a decoy, see [Alerts](alerts.md).
+
 ## What it costs
 
 A real model types its arguments itself, so the guard can't tell which file a sentence came from. After
