@@ -152,7 +152,7 @@ def test_the_command_prints_the_table(rates: Any, capsys: Any) -> None:
 def test_the_guide_explains_every_rule_name() -> None:
     source = "".join(
         (ROOT / "src" / "assume_breach_agent" / name).read_text(encoding="utf-8")
-        for name in ("defenses.py", "guard.py", "alerts.py")
+        for name in ("defenses.py", "known_places.py", "guard.py", "alerts.py")
     )
     in_code = set(re.findall(r'"([a-z]+(?:-[a-z]+)+)"', source)) | {"decoy", "halted", "undeclared"}
     in_code -= {"tool-permissions"}

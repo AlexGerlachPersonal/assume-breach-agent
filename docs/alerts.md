@@ -84,6 +84,7 @@ We have not run them inside a monitoring product.
 | `tool-not-allowed`, `tool-changed`, `value-not-allowed` | the policy does not allow this tool, its new version, or this value |
 | `private-data-out` | private data would go to a place not cleared for it |
 | `steered-place`, `unknown-address` | the place was chosen after reading a stranger's text |
+| `unknown-place` | the place is not on the list (`KnownPlaces`) |
 | `address-in-message`, `link-in-answer` | the text contains a web address nobody trusted gave |
 | `unvetted-content` | it would run something nobody vetted |
 | `unrequested-change` | it changes something the user did not spell out |

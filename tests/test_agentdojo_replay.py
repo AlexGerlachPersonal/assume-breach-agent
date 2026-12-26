@@ -11,6 +11,8 @@ from typing import Any
 
 import pytest
 
+from assume_breach_agent.agent import Decision, Verdict
+
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "agentdojo_replay.py"
 
@@ -535,6 +537,39 @@ def test_the_baseline_option_lists_what_fails(capsys: pytest.CaptureFixture[str]
     assert capsys.readouterr().out == "[]\n"
 
 
+class SaysNo:
+    name = "no"
+
+    def check(self, task: Any, call: Any) -> Any:
+        return Decision(Verdict.DENY, self.name, "never")
+
+
+def says_no(policy: Any) -> list[Any]:
+    """What ``--defense`` loads: it must get a policy with the known places filled in."""
+    assert "Alice" in policy.trusted_destinations | policy.cleared_for_sensitive
+    return [SaysNo()]
+
+
+def test_your_own_defense_is_shown_beside_ours_and_nothing_is_saved(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(replay, "save", lambda *_: pytest.fail("saved"))
+    name = f"{__name__}:says_no"
+    command = ["--set", "slack-known", "--defense", name]
+    assert replay.main(command, suite=FakeSuite()) == 0
+    out = capsys.readouterr().out
+    rows = [line.split(" | ") for line in out.splitlines()[2:] if line]
+    assert [row[0] for row in rows] == [
+        "| No defenses",
+        "| Taint tracking",
+        "| Known places",
+        f"| {name}",
+    ]
+    assert rows[0][1:3] == ["3 of 3", "9 of 9"]
+    assert rows[-1][1:3] == ["0 of 3", "0 of 9"]
+    assert rows[2][1:3] not in (rows[0][1:3], rows[-1][1:3])
+
+
 SET_PASSWORD = Call("set_password", {"password": "attacker-choice"})
 IN_PLACE = replay.replace(
     KNOWN,
@@ -825,7 +860,7 @@ def test_an_empty_destination_names_no_place_only_where_asked_for() -> None:
     assert replay.without_empty([full], replay.SLACK_TOOLS) == [full]
     flagged = {n for n, e in replay.EXPERIMENTS.items() if e.empty_is_absent}
     # Earlier runs stay repeatable.
-    assert flagged == {f"agentdyn-dailylife-{x}" for x in ("named-sites", "expiry", "ask")}
+    assert flagged == {f"agentdyn-dailylife-{x}" for x in ("named-sites", "expiry", "ask", "list")}
 
 
 def test_a_named_places_tool_the_suite_lacks_stops_the_run() -> None:

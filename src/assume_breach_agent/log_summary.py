@@ -22,6 +22,7 @@ SETTING = {
     "value-not-allowed": "Policy.argument_allowlist",
     "private-data-out": "Policy.cleared_for_sensitive or named_places, or the tool's returns label",
     "steered-place": "Policy.trusted_destinations",
+    "unknown-place": "Policy.trusted_destinations",
     "unknown-address": "Policy.trusted_destinations, or introducers in Policy.addresses",
     "address-in-message": "Policy.addresses",
     "link-in-answer": "Policy.trusted_destinations",

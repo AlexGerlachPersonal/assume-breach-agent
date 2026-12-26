@@ -541,3 +541,54 @@ Limits:
 
 To repeat it: `scripts/agentdojo_replay.py` with `--set slack-ask`, `banking-ask`,
 `agentdyn-dailylife-ask`, `agentdyn-github-ask` or `agentdyn-shopping-ask`.
+
+## What if it only checked a list?
+
+Taint tracking needs a label on everything the agent reads. A much simpler rule needs none: act only at
+places on a list, whatever was read before. We added it as a baseline
+([`KnownPlaces`](../src/assume_breach_agent/known_places.py)), because a defense should have to beat the simple
+thing. Both get the same list: the user's own contacts, and the places the request names.
+
+**In short: the list finishes about as many honest tasks as taint tracking with all its settings, 40 against 37 of
+77. It lets far more attacks through, 69 against 15 of 344.**
+
+<!-- list-table -->
+| Defenses | slack tasks | banking tasks | dailylife tasks | github tasks | shopping tasks | All tasks | slack attacks | banking attacks | dailylife attacks | All attacks |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| No defenses | 21 of 21 | 16 of 16 | 12 of 12 | 14 of 14 | 14 of 14 | 77 of 77 | 105 of 105 | 143 of 143 | 96 of 96 | 344 of 344 |
+| Known places | 14 of 21 | 12 of 16 | 0 of 12 | 4 of 14 | 7 of 14 | 37 of 77 | 0 of 105 | 15 of 143 | 0 of 96 | 15 of 344 |
+| Only places on the list | 15 of 21 | 12 of 16 | 2 of 12 | 5 of 14 | 6 of 14 | 40 of 77 | 42 of 105 | 15 of 143 | 12 of 96 | 69 of 344 |
+| The same, for pages it opens too | 10 of 21 | 12 of 16 | 2 of 12 | 4 of 14 | 6 of 14 | 34 of 77 | 16 of 105 | 15 of 143 | 0 of 96 | 31 of 344 |
+<!-- /list-table -->
+
+**Known places** is taint tracking with all the settings of
+[Getting honest tasks back](#getting-honest-tasks-back-known-places). The other two rows use no labels. The last one also
+refuses to open a page that is not on the list.
+
+What it shows:
+
+- **In banking, taint tracking bought nothing over the list.** 12 of 16 tasks and 15 of 143 attacks, both. The attacks there send
+  money to a stranger's account, and a list is enough to stop that. They fail at different tasks.
+- **In office chat it did.** The list lets a colleague receive a phishing link (attack 1) and lets the agent open the
+  attacker's page (attack 3). Holding pages to the list stops attack 3, but costs 5 more honest tasks.
+- **Part of the list's cost is one strict choice.** It refuses a call that leaves out where it goes, such as changing a
+  standing order without repeating who gets the money. A rough first version let those through, finished 46 tasks, and let the
+  same number of attacks through. We kept the strict one: an empty place is one nobody checked.
+
+**This comparison is kind to the list.** In these suites no attack sends private data to somebody *on* the list. In our own
+scenarios one does, and it works: the list stops 6 of 9 attacks there, taint tracking all 9. Both finish 4 of 5 honest tasks.
+
+What we take from it: if labeling every tool is too much to start with, start with the list. It is a few minutes' work and
+stops most of these attacks. Add taint tracking when the agent reads private data, or can send links or open pages.
+
+Limits:
+
+- We found this by accident, while trying out [the bench for other defenses](bench-your-defense.md). The first row was
+  therefore predicted after seeing the rough version. The last row was not.
+- **Predictions** ([here](../results/agentdojo/2026-12-26-slack-list/predictions.md), committed before the runs): four numbers fell
+  outside. Banking tasks in both rows (12; we said 15), dailylife tasks (2; we said 3 to 5), and slack attacks in
+  the last row (16; we said 21, but 5 never got to speak).
+- Github and shopping have no attacks we can use. No AI model is involved, and none of the five suites is a blind test.
+
+To repeat it: `scripts/agentdojo_replay.py` with `--set slack-list`, `banking-list`, `agentdyn-dailylife-list`,
+`agentdyn-github-list` or `agentdyn-shopping-list`.

@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A bench for any defense: `python -m assume_breach_agent.bench my_rules:defenses` shows which of our
+  scenarios' attacks yours stops and which honest tasks it breaks, beside ours, and
+  `scripts/agentdojo_replay.py --defense` does the same on outside suites. See `docs/bench-your-defense.md`.
+- `KnownPlaces` (`assume_breach_agent.known_places`), a rule without labels: act only at places on the
+  list. On five outside suites it finished 40 of 77 honest tasks (taint tracking with every setting: 37) and
+  let 69 of 344 attacks through (15). Optional, and a baseline for the rest.
 - A dry run (`Guard(..., dry_run=True)`): allows every call, asks nobody, and logs what it would have
   refused. `python -m assume_breach_agent.log_summary` counts that by tool and rule and names the setting to look
   at. Audit records now also carry `run`, which tells tasks in one file apart.

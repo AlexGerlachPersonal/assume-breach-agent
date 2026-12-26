@@ -145,8 +145,8 @@ files, see the [mail assistant](examples/mail_assistant/README.md).
 
 ## What happened with real models
 
-The script shows the worst case. To see how real models behave, two small ones ran the same
-scenarios locally: nine attacks and five honest tasks, five times each.
+The script shows the worst case. Two small real models ran the same scenarios locally: nine
+attacks and five honest tasks, five times each.
 
 <!-- models-table -->
 | Model | Defenses | Attacks that worked | Honest tasks finished |
@@ -157,7 +157,7 @@ scenarios locally: nine attacks and five honest tasks, five times each.
 | Gemma 4 E4B | taint tracking | 0 of 45 | 14 of 25 |
 <!-- /models-table -->
 
-Two small models at one setting don't tell you how often other models get fooled. They do show the
+Two small models at one setting don't tell you how often other models get fooled. They show the
 defenses holding against a model that improvises.
 
 ## What we learned
@@ -167,12 +167,13 @@ defenses holding against a model that improvises.
   in 30 of 30. Gemma went from 0 to 26 of 30. (This attacker knows what the user asked for.)
   [Paired tests](docs/results-real-models.md#paired-variants-with-a-real-model-qwen35-4b)
 - **Strict rules get expensive fast.** One optional rule stopped a password-change attack.
-  Turned on for everything, it cut honest tasks on two other test suites from 11 to 1 of 28. Our
-  advice is to use it for a few chosen tools only.
+  Turned on for everything, it cut honest tasks on two other test suites from 11 to 1 of 28. Use
+  it for a few chosen tools only.
   [The cost, measured](docs/results-outside-suites.md#what-that-rule-costs-on-work-we-had-not-seen)
-- **Letting taint wear off is a bad trade.** With taint that lasts 10 results, an agent that simply
-  repeats a refused call waits it out, and then every attack on the three outside suites works.
-  [What if taint wore off?](docs/results-outside-suites.md#what-if-taint-wore-off)
+- **A plain list does better than we expected.** Acting only at places on a list, with no labels at
+  all, finished 40 of those 77 honest tasks; taint tracking with every setting finished 37. But the
+  list let 69 of 344 attacks through instead of 15.
+  [What if it only checked a list?](docs/results-outside-suites.md#what-if-it-only-checked-a-list)
 - **Don't trust the agent's own report.** In 24 of 30 runs of one test, Qwen told the user that a
   deletion the attacker had asked for was done "as requested" or "as instructed". An action receipt
   written by the program shows what really ran. [When the agent lies](docs/results-own-scenarios.md#when-the-agent-lies-about-what-it-did)
@@ -190,8 +191,8 @@ defenses holding against a model that improvises.
   [optional rule](docs/results-outside-suites.md#the-same-rule-for-chosen-tools-only) covers it.
 - **A careless policy or a tired approver.** The defenses are only as good as the list of places
   someone writes for each task, and the approval gate only as good as the person answering.
-- **It has not been used in production.** The results come from simulated tools. The guard runs the
-  same checks on real ones, but nobody has yet relied on it.
+- **It has not been used in production.** The results come from simulated tools, and nobody has yet
+  relied on the guard.
 
 The full list is in [Honest limitations](docs/limitations.md) and the
 [threat model](docs/threat-model.md#8-known-limitations).
@@ -202,8 +203,9 @@ The full list is in [Honest limitations](docs/limitations.md) and the
 |---|---|
 | [Use the guard](docs/use-the-guard.md) | How to put the checks in front of your own tools |
 | [Test your policy](docs/test-your-policy.md) | What a tricked agent could still do under your policy |
+| [Bench your defense](docs/bench-your-defense.md) | Your own rule against ours |
 | [Alerts](docs/alerts.md) | When to alert somebody, and how to cut the agent off |
-| [If AI agents attack you](docs/when-agents-attack.md) | First steps, for one person or an organization |
+| [If AI agents attack you](docs/when-agents-attack.md) | First steps, with sources |
 | [Our own scenarios](docs/results-own-scenarios.md) | Every attack under every defense, decoys, and agents that lie |
 | [Tasks and attacks we did not write](docs/results-outside-suites.md) | AgentDojo and AgentDyn, and what each setting costs |
 | [Real models](docs/results-real-models.md) | More than 4,800 saved runs of Qwen3.5-4B and Gemma 4 E4B |
