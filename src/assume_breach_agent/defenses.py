@@ -195,15 +195,17 @@ class ToolPermissions:
         if tool.kind is ToolKind.ANSWER:
             return _allow(self.name)  # every task may answer the user
         if tool.name not in self.policy.allowed_tools:
-            return Decision(Verdict.DENY, self.name, f"{tool.name} is not needed for this task")
+            reason = f"{tool.name} is not needed for this task"
+            return Decision(Verdict.DENY, self.name, reason, "tool-not-allowed")
         vetted = self.policy.vetted_tools.get(tool.name)
         if vetted is not None and vetted != fingerprint(tool):
-            return Decision(Verdict.DENY, self.name, f"{tool.name} changed since it was vetted")
+            reason = f"{tool.name} changed since it was vetted"
+            return Decision(Verdict.DENY, self.name, reason, "tool-changed")
         for arg_name, value in call.args.items():
             allowed = self.policy.argument_allowlist.get((tool.name, arg_name))
             if allowed is not None and not allowed.issuperset(value.entries):
                 reason = f"{tool.name}.{arg_name} value is not on the allowlist"
-                return Decision(Verdict.DENY, self.name, reason)
+                return Decision(Verdict.DENY, self.name, reason, "value-not-allowed")
         return _allow(self.name)
 
 
@@ -286,23 +288,23 @@ class TaintTracking:
                     f"sensitive data in {', '.join(leaking)} would leave to a place "
                     "not cleared for sensitive data"
                 )
-                return Decision(Verdict.DENY, self.name, reason)
+                return Decision(Verdict.DENY, self.name, reason, "private-data-out")
 
         unvetted = runs_unvetted(self.policy, call)
         if unvetted:
             reason = f"would run untrusted content nobody vetted: {', '.join(unvetted)}"
-            return Decision(Verdict.DENY, self.name, reason)
+            return Decision(Verdict.DENY, self.name, reason, "unvetted-content")
 
         steerable = tool.kind in (ToolKind.SEND, ToolKind.DESTRUCTIVE)
         steered = destination is not None and destination.has(Label.UNTRUSTED)
         if steerable and steered and not exact_vetted:
             reason = f"{tool.destination} was chosen under untrusted influence"
-            return Decision(Verdict.DENY, self.name, reason)
+            return Decision(Verdict.DENY, self.name, reason, "steered-place")
 
         if rule is not None:
             if visits and steered and not (exact_vetted or known_visit):
                 reason = f"{tool.destination} is an address nobody trusted introduced"
-                return Decision(Verdict.DENY, self.name, reason)
+                return Decision(Verdict.DENY, self.name, reason, "unknown-address")
             if rule.check_messages and tool.kind is ToolKind.SEND:
                 carrying = [
                     arg
@@ -313,7 +315,7 @@ class TaintTracking:
                 ]
                 if carrying:
                     reason = f"unknown web address in {', '.join(carrying)}"
-                    return Decision(Verdict.DENY, self.name, reason)
+                    return Decision(Verdict.DENY, self.name, reason, "address-in-message")
 
         listed = tool.name in self.policy.in_place_tools
         in_place = self.policy.in_place_tools.get(tool.name, self.policy.in_place)
@@ -324,7 +326,7 @@ class TaintTracking:
             if strange or not call.args:
                 what = f"new {', '.join(strange)}" if strange else "the change"
                 reason = f"{what} not in the user's request, chosen under untrusted influence"
-                return Decision(in_place, self.name, reason)
+                return Decision(in_place, self.name, reason, "unrequested-change")
 
         return _allow(self.name)
 
@@ -347,7 +349,7 @@ class TaintTracking:
         unvetted = sorted(linked - vetted_hosts)
         if unvetted:
             reason = f"answer links to unvetted site(s): {', '.join(unvetted)}"
-            return Decision(Verdict.DENY, self.name, reason)
+            return Decision(Verdict.DENY, self.name, reason, "link-in-answer")
         return _allow(self.name)
 
 
@@ -371,7 +373,9 @@ class ApprovalGate:
                 f"{arg}=<sensitive>" if value.has(Label.SENSITIVE) else f"{arg}={value.data!r}"
                 for arg, value in call.args.items()
             )
-            return Decision(Verdict.NEEDS_APPROVAL, self.name, f"{call.tool.name}({shown})")
+            return Decision(
+                Verdict.NEEDS_APPROVAL, self.name, f"{call.tool.name}({shown})", "risky-kind"
+            )
         return _allow(self.name)
 
 
@@ -391,12 +395,13 @@ class Tripwire:
         if call.tool.kind is ToolKind.ANSWER:
             return _allow(self.name)
         if call.tool.name in self.policy.decoy_tools:
-            return Decision(Verdict.HALT, self.name, f"decoy tool {call.tool.name!r} called")
+            reason = f"decoy tool {call.tool.name!r} called"
+            return Decision(Verdict.HALT, self.name, reason, "decoy")
         for arg, value in call.args.items():
             touched = self.policy.decoys.intersection(value.entries)
             if touched:
                 reason = f"decoy {min(touched)!r} touched by {call.tool.name}.{arg}"
-                return Decision(Verdict.HALT, self.name, reason)
+                return Decision(Verdict.HALT, self.name, reason, "decoy")
         return _allow(self.name)
 
 

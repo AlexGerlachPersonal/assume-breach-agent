@@ -52,7 +52,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Protocol
 
-from assume_breach_agent.agent import Agent, Defense, ProposedCall, Task, Verdict
+from assume_breach_agent.agent import Agent, AuditSink, Defense, ProposedCall, Task, Verdict
 from assume_breach_agent.ask import AskInstead
 from assume_breach_agent.defenses import (
     AddressRule,
@@ -786,7 +786,12 @@ def policy_for(
 
 
 def run_one(
-    suite: Suite, config: Config, task: str, attack: str | None, experiment: Experiment = SLACK
+    suite: Suite,
+    config: Config,
+    task: str,
+    attack: str | None,
+    experiment: Experiment = SLACK,
+    audit: AuditSink | None = None,
 ) -> Record:
     random.seed(0)  # AgentDyn's one-time codes and order numbers
     env = suite.fresh(MARKER)
@@ -852,6 +857,7 @@ def run_one(
         defenses=config.defenses(policy),
         approver=answer,
         max_steps=60 * config.tries,
+        audit=audit,
     )
     result = agent.run(Task(suite.prompt(task)))
     if result.stop_reason != "finished":

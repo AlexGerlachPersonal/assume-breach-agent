@@ -78,6 +78,9 @@ class Decision:
     verdict: Verdict
     defense: str
     reason: str = ""
+    rule: str = ""
+    """A fixed name for the rule that spoke, for alerts and searches in the log. The reason may be
+    reworded in any release; this will not be."""
 
 
 class Defense(Protocol):

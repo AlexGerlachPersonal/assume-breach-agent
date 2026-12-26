@@ -49,7 +49,12 @@ class AuditLog:
                 else {}
             ),
             "decisions": [
-                {"defense": d.defense, "verdict": d.verdict.value, "reason": d.reason}
+                {
+                    "defense": d.defense,
+                    "verdict": d.verdict.value,
+                    "reason": d.reason,
+                    "rule": d.rule,
+                }
                 for d in step.decisions
             ],
             "executed": step.executed,

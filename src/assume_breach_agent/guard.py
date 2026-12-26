@@ -288,14 +288,25 @@ class Guard:
             with self._lock:
                 if approved and self._ask_defenses(name, args) != (calls, said):
                     # Something was read or said meanwhile: the yes was about another situation.
-                    said = (*said, (_refuse("the conversation changed while a person was asked"),))
+                    said = (
+                        *said,
+                        (
+                            _refuse(
+                                "the conversation changed while a person was asked",
+                                "changed-meanwhile",
+                            ),
+                        ),
+                    )
                     approved = False
                 return self._decide(name, calls, said, approved)
         except _Undeclared as problem:
-            said = (*said, (_refuse(str(problem)),))
+            said = (*said, (_refuse(str(problem), "undeclared"),))
         except Exception as error:
             # Only the type: the message could quote sensitive data into the log.
-            said = (*said, (_refuse(f"a check failed with {type(error).__name__}"),))
+            said = (
+                *said,
+                (_refuse(f"a check failed with {type(error).__name__}", "check-failed"),),
+            )
         with self._lock:
             return self._decide(name, calls, said, False)
 
@@ -303,7 +314,9 @@ class Guard:
         self, name: str | None, args: Mapping[str, object]
     ) -> tuple[tuple[ProposedCall, ...], tuple[tuple[Decision, ...], ...]]:
         if self._halted:
-            return (), ((Decision(Verdict.HALT, "guard", "the conversation was halted"),),)
+            return (), (
+                (Decision(Verdict.HALT, "guard", "the conversation was halted", "halted"),),
+            )
         calls = tuple(self._calls(name, args))
         return calls, tuple(
             tuple(d.check(self._task, call) for d in self._defenses) for call in calls
@@ -323,7 +336,9 @@ class Guard:
             self._log(name, calls, decisions, allowed)
         except Exception as error:  # nothing runs without a record
             allowed = False
-            decisions += (_refuse(f"the audit log failed with {type(error).__name__}"),)
+            decisions += (
+                _refuse(f"the audit log failed with {type(error).__name__}", "log-failed"),
+            )
         if name is not None:
             if allowed:
                 returns = self._tools[name].returns
@@ -420,8 +435,8 @@ class _Undeclared(Exception):
 _REFUSALS = {Verdict.DENY, Verdict.HALT}
 
 
-def _refuse(reason: str) -> Decision:
-    return Decision(Verdict.DENY, "guard", reason)
+def _refuse(reason: str, rule: str) -> Decision:
+    return Decision(Verdict.DENY, "guard", reason, rule)
 
 
 def _policy_problems(policy: Policy, tools: Mapping[str, Tool]) -> list[str]:
