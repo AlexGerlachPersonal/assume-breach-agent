@@ -21,7 +21,7 @@ uv run coverage run -m pytest
 uv run coverage report
 uv run ruff check
 uv run ruff format --check
-uv run mypy src tests scripts
+uv run mypy src tests scripts examples
 ```
 
 CI runs the same commands on Python 3.12, 3.13 and 3.14, and fails below 95% coverage. A new test

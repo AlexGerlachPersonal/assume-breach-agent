@@ -5,6 +5,9 @@
 `Guard` checks your agent's tool calls before they run. It works with any Python agent whose tool calls
 you can intercept, and needs nothing but the standard library. It is new and has not been used in production.
 
+For a complete agent in one file, on a real mailbox and real files, see the
+[mail assistant example](../examples/mail_assistant/README.md).
+
 ## Install
 
 There is no PyPI package. Install from GitHub, and pin the commit you reviewed:

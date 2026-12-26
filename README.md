@@ -141,8 +141,8 @@ except Blocked as refused:  # Sam is not cleared for sensitive data, so nothing 
 <!-- /example -->
 
 [Use the guard](docs/use-the-guard.md) covers how to declare a tool, what happens when something
-breaks, and what the guard can't see. A test replays our scenarios through both the guard and the
-simulated agent, and they refuse the same calls.
+breaks, and what the guard can't see. For a whole agent on a real mailbox and real files, see the
+[mail assistant](examples/mail_assistant/README.md).
 
 ## What happened with real models
 

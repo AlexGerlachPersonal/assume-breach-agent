@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A complete example agent (`examples/mail_assistant`): reads a real mail folder and real files and sends
+  mail, with every tool behind the guard. Its demo needs no AI model and shows the same agent with
+  and without the guard. CI now type-checks the examples too.
 - Ask a person instead of refusing (`assume_breach_agent.ask`): `AskInstead` turns a refusal by taint
   tracking into a question about one call, `question` words it so that hostile text can't hide or fake
   parts of it, and `in_terminal` asks in a terminal. Replayed on five outside suites: all 77 honest

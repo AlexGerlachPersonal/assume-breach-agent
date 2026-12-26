@@ -54,7 +54,7 @@ jobs:
       - name: Ruff format check
         run: uv run ruff format --check
       - name: Mypy (strict)
-        run: uv run mypy src tests scripts
+        run: uv run mypy src tests scripts examples
       # Pull requests only: a src/ change needs a CHANGELOG entry and an "Effect on results:"
       # line, every description needs a "Docs checked:" line, and a p-value or range added to
       # the docs needs a "Stats command:" line. A published result that changes needs a "Results
