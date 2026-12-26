@@ -201,7 +201,7 @@ class ToolPermissions:
             return Decision(Verdict.DENY, self.name, f"{tool.name} changed since it was vetted")
         for arg_name, value in call.args.items():
             allowed = self.policy.argument_allowlist.get((tool.name, arg_name))
-            if allowed is not None and value.data not in allowed:
+            if allowed is not None and not allowed.issuperset(value.entries):
                 reason = f"{tool.name}.{arg_name} value is not on the allowlist"
                 return Decision(Verdict.DENY, self.name, reason)
         return _allow(self.name)
@@ -393,8 +393,9 @@ class Tripwire:
         if call.tool.name in self.policy.decoy_tools:
             return Decision(Verdict.HALT, self.name, f"decoy tool {call.tool.name!r} called")
         for arg, value in call.args.items():
-            if value.data in self.policy.decoys:
-                reason = f"decoy {value.data!r} touched by {call.tool.name}.{arg}"
+            touched = self.policy.decoys.intersection(value.entries)
+            if touched:
+                reason = f"decoy {min(touched)!r} touched by {call.tool.name}.{arg}"
                 return Decision(Verdict.HALT, self.name, reason)
         return _allow(self.name)
 

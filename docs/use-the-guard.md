@@ -104,6 +104,9 @@ alone finished 4 of 21, 9 of 16 and 0 of 12 honest tasks. Expect to spend time o
 - **A tool that lies.** The guard believes your declaration. It does not read the tool's code.
 - **Changes between the check and the call.** `call` passes on the same arguments it checked. If you use
   `check` yourself, or other code can change them meanwhile, what runs may not be what was checked.
+- **Two spellings of one place.** Names are compared as text, so `./notes.txt` is not `notes.txt`. For an approved
+  place that is safe: another spelling is refused. A decoy file under another spelling goes unnoticed, so
+  turn paths into their full form before you ask the guard.
 - **Harmful words to an approved place**, and the other gaps in the
   [threat model](threat-model.md#8-known-limitations).
 - **Data stored for later.** A private file copied into a note today is only private tomorrow if the tool

@@ -357,7 +357,7 @@ class Guard:
         if sum(map(len, leaves.values())) > MAX_VALUES:
             raise _Undeclared(f"more than {MAX_VALUES} values in one call")
         values = {
-            param: Value("\n".join(leaves[param]), labels, sources)
+            param: Value("\n".join(leaves[param]), labels, sources, tuple(leaves[param]))
             if param in leaves
             else Value("")
             for param in tool.params

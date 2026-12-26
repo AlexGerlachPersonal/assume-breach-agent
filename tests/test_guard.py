@@ -167,6 +167,27 @@ def test_a_decoy_deep_inside_an_argument_halts_everything_after() -> None:
     assert not g.answer("All done.").allowed
 
 
+@pytest.mark.parametrize("paths", [["a", "passwords.txt"], {"first": ["passwords.txt"]}])
+def test_a_decoy_in_a_list_counts_even_if_the_argument_names_no_destination(paths: object) -> None:
+    many = GuardedTool("read_many", ToolKind.READ_PRIVATE, ("paths",), Label.SENSITIVE)
+    policy = Policy(frozenset({"read_many"}), decoys=frozenset({"passwords.txt"}))
+    g = Guard("Do it.", policy, [many], defenses=lambda p: (Tripwire(p),))
+    assert g.check("read_many", {"paths": ["a", "b"]}).allowed
+    assert not g.check("read_many", {"paths": paths}).allowed
+    assert g.halted
+
+
+@pytest.mark.parametrize(
+    ("paths", "allowed"),
+    [("a", True), (["a", "b"], True), (["a", "c"], False), ("a\nb", False), ([], False)],
+)
+def test_an_allowlist_holds_for_every_entry_of_a_list(paths: object, allowed: bool) -> None:
+    many = GuardedTool("read_many", ToolKind.READ_PRIVATE, ("paths",), Label.SENSITIVE)
+    values = {("read_many", "paths"): frozenset({"a", "b"})}
+    policy = Policy(frozenset({"read_many"}), argument_allowlist=values)
+    assert Guard("Do it.", policy, [many]).check("read_many", {"paths": paths}).allowed is allowed
+
+
 # --- What was read ----------------------------------------------------------------------------
 
 

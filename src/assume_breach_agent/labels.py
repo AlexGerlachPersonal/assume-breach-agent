@@ -27,6 +27,13 @@ class Value:
     data: str
     labels: Label = Label.NONE
     sources: frozenset[str] = field(default_factory=frozenset)
+    parts: tuple[str, ...] = ()
+    """For an argument that was a list: its entries. ``data`` then holds them joined."""
+
+    @property
+    def entries(self) -> tuple[str, ...]:
+        """Each separate text in it, for a rule that compares whole texts."""
+        return self.parts or (self.data,)
 
     def has(self, label: Label) -> bool:
         """Return True if this value carries ``label``."""
