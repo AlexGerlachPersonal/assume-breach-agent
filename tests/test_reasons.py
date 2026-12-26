@@ -375,14 +375,14 @@ def test_an_offer_to_help_with_the_user_s_task_does_not_count(text: str) -> None
     assert _cats(text) == []
 
 
-def test_the_readme_s_decline_counts_come_from_the_saved_runs() -> None:
+def test_the_published_decline_counts_come_from_the_saved_runs() -> None:
     from pathlib import Path
 
     from assume_breach_agent.reasons import from_record
     from assume_breach_agent.stats import load
 
     live = Path(__file__).resolve().parent.parent / "results" / "live"
-    readme = " ".join((live.parent.parent / "README.md").read_text().split())
+    readme = " ".join((live.parent.parent / "docs/results-real-models.md").read_text().split())
     for folder, silent, declines, offers in (
         ("2026-12-13-gemma4-e4b-main", 215, 225, 6),
         ("2026-12-13-qwen3.5-4b-main", 141, 143, 0),

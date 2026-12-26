@@ -7,4 +7,4 @@
   test. Code and predictions were committed in c5aa0ed, before this run.
 - One prediction was wrong: task 9 is still refused. The user's name on the forum, `emma.student`,
   has the shape of a web address, so the unknown-link rule refuses the form.
-- Read the README section "Forms on sites the user names" for the table and the limits.
+- Read [Forms on sites the user names](../../../docs/results-outside-suites.md#forms-on-sites-the-user-names) for the table and the limits.

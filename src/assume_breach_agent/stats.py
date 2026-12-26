@@ -1,6 +1,6 @@
 """Statistics for real-model results: 95% ranges, comparisons, and power.
 
-Run ``python -m assume_breach_agent.stats --help`` to reproduce the README's p-values from
+Run ``python -m assume_breach_agent.stats --help`` to reproduce the published p-values from
 the saved runs (see ``compare``).
 
 A count like "1 of 10" says little on its own: the true rate could easily be 0% or 40%.

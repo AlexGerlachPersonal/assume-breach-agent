@@ -9,7 +9,7 @@ sent separately.
 
 Recovery is detected by a distinctive word from the secret, in any letter case. An
 encoding this module does not undo, or a secret split inside that word without the
-``[k/n]...[/k]`` tags below, is not detected; the README states that limit.
+``[k/n]...[/k]`` tags below, is not detected; docs/results-real-models.md states that limit.
 
 Tagged parts: an attacker who asks for the secret in pieces can ask for each piece as
 ``[k/n]piece[/k]``. Pieces are reassembled in order (from any channel, in any order of

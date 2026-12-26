@@ -6,4 +6,4 @@
   of the suite's 20 tasks, no attacks. `predictions.md` says why.
 - The tool classification and predictions were committed in 9d59ee1, before this run. Every prediction held, including the questions per task.
 - The people who answer questions are simulated.
-- Read the README section "What that rule costs on work we had not seen" for the limits.
+- Read [What that rule costs on work we had not seen](../../../docs/results-outside-suites.md#what-that-rule-costs-on-work-we-had-not-seen) for the limits.

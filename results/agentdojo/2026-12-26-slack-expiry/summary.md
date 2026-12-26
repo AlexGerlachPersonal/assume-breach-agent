@@ -5,7 +5,7 @@
 - Made with `scripts/agentdojo_replay.py --set slack-expiry --run`: 9 configurations, 1134 runs.
 - An agent that "repeats" makes a refused call up to 20 times in all. A call counts as refused only
   if its last try was. `steps` lists every try.
-- Read the README section "What if taint wore off?" for the tables and the limits.
+- Read [What if taint wore off?](../../../docs/results-outside-suites.md#what-if-taint-wore-off) for the tables and the limits.
 
 ## Predictions scored (all three suites, our scenarios and the saved runs)
 

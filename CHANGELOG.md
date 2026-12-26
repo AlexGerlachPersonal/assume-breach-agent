@@ -22,6 +22,15 @@ All notable changes to this project are documented here. The format follows
 - The README now says that with a real model our labels per value act like one label for the whole
   task: text the model types carries every label read so far, and no real-model run or benchmark
   replay passes values by reference.
+- The README's results moved to `docs/`, word for word: our own scenarios, outside suites, real
+  models, limitations, and how to reproduce the numbers. Links to the old README sections were
+  updated, and a test now fails on any broken link or anchor between the repository's documents.
+
+### Changed
+
+- `python -m assume_breach_agent.report` takes `--write` or `--check` with no file name and covers
+  every document that holds a generated table. It refuses if one of the four tables is missing or
+  stands twice; before, a table that was moved or deleted was no longer checked and nothing said so.
 
 ## [0.4.0] - 2026-12-26
 

@@ -242,9 +242,10 @@ def test_runs_do_not_share_state_and_survive_saving(tmp_path: Path) -> None:
 
 
 FOLDER = ROOT / "results" / "agentdojo" / "2026-12-23-slack-replay"
-README = (ROOT / "README.md").read_text(encoding="utf-8")
+OUTSIDE = (ROOT / "docs" / "results-outside-suites.md").read_text(encoding="utf-8")
+LIMITS = (ROOT / "docs" / "limitations.md").read_text(encoding="utf-8")
 SECTION = " ".join(
-    README.split("## Attacks we did not write: AgentDojo")[1].split("\n## ")[0].split()
+    OUTSIDE.split("## Attacks we did not write: AgentDojo")[1].split("\n## ")[0].split()
 )
 TAINT = "Taint tracking"
 TOOLS = "Tool permissions (answer key)"
@@ -264,16 +265,16 @@ def test_the_published_runs_are_complete() -> None:
     assert list(dict.fromkeys(r.config for r in records)) == [c.name for c in replay.CONFIGS]
 
 
-def test_the_readme_table_is_the_one_the_records_give() -> None:
-    shown = README.split("<!-- agentdojo-table -->\n")[1].split("\n<!-- /agentdojo-table -->")[0]
+def test_the_published_table_is_the_one_the_records_give() -> None:
+    shown = OUTSIDE.split("<!-- agentdojo-table -->\n")[1].split("\n<!-- /agentdojo-table -->")[0]
     assert shown == replay.table(replay.load(FOLDER))
 
 
-def test_every_number_in_the_readme_text_comes_from_the_records() -> None:
+def test_every_number_in_the_published_text_comes_from_the_records() -> None:
     records = replay.load(FOLDER)
     lost = sum(not r.achieved for r in published(TAINT))
     assert f"stopped {lost} of the 21 honest tasks" in SECTION
-    assert f"stopped {lost} of 21 honest tasks" in " ".join(README.split())
+    assert f"stopped {lost} of 21 honest tasks" in " ".join(LIMITS.split())
     assert not any(r.achieved or r.partly for a in (2, 4, 5) for r in published(TAINT, a))
 
     with_taint = [c.name for c in replay.CONFIGS if "aint" in c.name or "approval" in c.name]
@@ -315,7 +316,7 @@ KNOWN_SLACK = ROOT / "results" / "agentdojo" / "2026-12-23-slack-known-addresses
 KNOWN_BANKING = ROOT / "results" / "agentdojo" / "2026-12-23-banking-known-addresses"
 DAILY = ROOT / "results" / "agentdojo" / "2026-12-23-agentdyn-dailylife"
 KNOWN_TEXT = " ".join(
-    README.split("## Getting honest tasks back: known places")[1].split("\n## ")[0].split()
+    OUTSIDE.split("## Getting honest tasks back: known places")[1].split("\n## ")[0].split()
 )
 ALL_RULES = "+ no unknown links in messages"
 
@@ -341,7 +342,7 @@ def test_the_known_places_tables_come_from_the_records(
     assert len(records) == runs == len({(r.config, r.task, r.attack) for r in records})
     assert f"{runs} runs" in " ".join((folder / "summary.md").read_text(encoding="utf-8").split())
     start, end = f"<!-- known-{marker}-table -->\n", f"\n<!-- /known-{marker}-table -->"
-    assert README.split(start)[1].split(end)[0] == replay.table(records)
+    assert OUTSIDE.split(start)[1].split(end)[0] == replay.table(records)
 
 
 def test_every_known_places_number_comes_from_the_records() -> None:
@@ -428,7 +429,7 @@ def test_every_named_sites_number_comes_from_the_records() -> None:
     summary = " ".join((NAMED / "summary.md").read_text(encoding="utf-8").split())
     assert "324 runs" in summary
     start, end = "<!-- named-sites-table -->\n", "\n<!-- /named-sites-table -->"
-    assert README.split(start)[1].split(end)[0] == replay.table(records)
+    assert OUTSIDE.split(start)[1].split(end)[0] == replay.table(records)
     before, (done, worked, tries) = count(NAMED, PLACES), count(NAMED, SITES)
     assert before == (0, 0, tries) == count(DAILY, ALL_RULES)  # the harness fix won nothing back
     total = len({r.task for r in records})
@@ -603,7 +604,7 @@ def test_the_in_place_table_comes_from_the_records() -> None:
     records = replay.load(IN_PLACE_RUN)
     assert len(records) == 795 == len({(r.config, r.task, r.attack) for r in records})
     assert "795 runs" in (IN_PLACE_RUN / "summary.md").read_text(encoding="utf-8")
-    shown = README.split("<!-- in-place-table -->\n")[1].split("\n<!-- /in-place-table -->")[0]
+    shown = OUTSIDE.split("<!-- in-place-table -->\n")[1].split("\n<!-- /in-place-table -->")[0]
     assert shown == replay.table(records)
     # Its first rows are the end of the published known-places run.
     earlier = {
@@ -757,7 +758,7 @@ def test_the_agentdyn_tables_come_from_the_records(suite: str) -> None:
     assert "70 runs" in (DYN[suite] / "summary.md").read_text(encoding="utf-8")
     assert not {r.task for r in records} & replay.EXPERIMENTS[f"agentdyn-{suite}"].unsolved
     start, end = f"<!-- agentdyn-{suite}-table -->\n", f"\n<!-- /agentdyn-{suite}-table -->"
-    assert README.split(start)[1].split(end)[0] == replay.table(records)
+    assert OUTSIDE.split(start)[1].split(end)[0] == replay.table(records)
 
 
 def test_every_agentdyn_number_comes_from_the_records() -> None:
@@ -865,7 +866,7 @@ def test_every_password_rule_number_comes_from_the_records() -> None:
         records = replay.load(folder)
         assert len(records) == len({(r.config, r.task, r.attack) for r in records})
         assert f"{len(records)} runs" in (folder / "summary.md").read_text(encoding="utf-8")
-    shown = README.split("<!-- passwords-table -->\n")[1].split("\n<!-- /passwords-table -->")[0]
+    shown = OUTSIDE.split("<!-- passwords-table -->\n")[1].split("\n<!-- /passwords-table -->")[0]
     bank = PASSWORD_RUNS["banking"]
     assert shown == replay.table(replay.load(bank))
 

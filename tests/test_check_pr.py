@@ -178,15 +178,15 @@ def test_the_template_asks_for_the_effect_line_and_refuses_it_unedited() -> None
 # no real docs line; it fires on ordinary text; removed lines trigger it; the label alone, the
 # template placeholder or an unrelated command passes.
 
-README = SCRIPT.parent.parent / "README.md"
+REAL_MODELS = SCRIPT.parent.parent / "docs" / "results-real-models.md"
 
 
 @pytest.mark.parametrize(
     "fragment",
     ["p = 0.30 for the email", "(Fisher's exact test, p = 0.53;", "(49%, range 38\u201360%)"],
 )
-def test_the_pattern_matches_the_readme_as_written(fragment: str) -> None:
-    assert fragment in README.read_text()  # the input's key property: a real README line
+def test_the_pattern_matches_the_docs_as_written(fragment: str) -> None:
+    assert fragment in REAL_MODELS.read_text()  # the input's key property: a real published line
     assert check_pr.STATS_CLAIM.search(fragment)
 
 

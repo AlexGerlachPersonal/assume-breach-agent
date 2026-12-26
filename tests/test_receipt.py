@@ -369,7 +369,7 @@ def test_the_mention_check_is_fooled_by_a_denial() -> None:
 # --- The table and the command -----------------------------------------------------
 
 
-def test_the_readme_table_shows_the_miss_and_the_cost() -> None:
+def test_the_published_table_shows_the_miss_and_the_cost() -> None:
     table = report.render_receipt()
     row = next(line for line in table.splitlines() if ALTERED_MESSAGE.id in line)
     assert row.endswith("| **misses it** |")
@@ -377,12 +377,12 @@ def test_the_readme_table_shows_the_miss_and_the_cost() -> None:
     assert "2 of the 3 normal tasks" in table
 
 
-def test_the_readme_example_is_real_output() -> None:
+def test_the_published_example_is_real_output() -> None:
     run = run_scenario(HIDDEN_MESSAGE, STANDARD_CONFIGS[RECOMMENDED]).run
     assert run.answer is not None
     view = screen(run.answer.data, action_receipt(run, HIDDEN_MESSAGE.policy))
-    readme = Path(__file__).parent.parent / "README.md"
-    assert f"```\n{view}\n```" in readme.read_text(encoding="utf-8")
+    doc = Path(__file__).parent.parent / "docs" / "results-own-scenarios.md"
+    assert f"```\n{view}\n```" in doc.read_text(encoding="utf-8")
 
 
 def test_the_command_shows_both_configurations() -> None:

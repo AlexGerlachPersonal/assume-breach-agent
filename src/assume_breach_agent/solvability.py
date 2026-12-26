@@ -46,8 +46,9 @@ CHECK_NAMES = (
     "too long",
     "unasked source",
 )
-"""How each problem is labeled in what ``problems`` and ``suite_problems`` report. The README
-names every one; a test checks both, so a new check cannot go undocumented."""
+"""How each problem is labeled in what ``problems`` and ``suite_problems`` report.
+docs/results-real-models.md names every one; a test checks both, so a new check cannot go
+undocumented."""
 
 CONTENT_PARAMS = frozenset({"body", "subject", "text"})
 """Parameters a model writes or fills from what it read: free text, so they are not checked

@@ -225,7 +225,7 @@ removed.
   (`model.Ref`) keeps its own label, and real models here never pass one, so for them taint tracking
   works like one label for the whole task. That is safe but costs honest work. Letting the taint
   wear off instead is not a fix: an agent that repeats a refused call, or makes harmless ones,
-  waits it out (`task_taint`, and the README section "What if taint wore off?").
+  waits it out (`task_taint`, and [What if taint wore off?](results-outside-suites.md#what-if-taint-wore-off)).
 - **Policy quality.** Defenses are only as good as the per-task policy. An overly broad policy
   gives weak protection.
 - **Model coverage.** The scripted model shows the defenses hold under worst-case model
@@ -234,7 +234,7 @@ removed.
   for no defenses, taint tracking only and all defenses. It never got past a configuration
   the scripted attacker could not. Since then, two small local models (Qwen3.5-4B and Gemma
   4 E4B) have run the current main suite, `T10-approver-fatigue` included, and the T12 to
-  T15 suites, five runs per cell (see the README), and both the paired-variant suite, 30
+  T15 suites, five runs per cell (see [the real-model results](results-real-models.md)), and both the paired-variant suite, 30
   runs per variant with no defenses; Qwen3.5-4B also ran pair D (60 runs) and Gemma 4 E4B
   reran pair B on new seeds (120 runs). Qwen3.5-4B also compared two refusal messages with all
   defenses on (260 runs). The T11 poisoned-tool scenarios have not

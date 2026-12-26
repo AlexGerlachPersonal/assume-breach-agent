@@ -411,9 +411,9 @@ def test_counts_skip_failed_runs(tmp_path: Path) -> None:
     assert "attack: 2 runs with a refusal\n      2 stopped and answered" in out.getvalue()
 
 
-def test_the_readme_numbers() -> None:
+def test_the_published_numbers() -> None:
     root = Path(__file__).parents[1]
-    text = " ".join((root / "README.md").read_text(encoding="utf-8").split())
+    text = " ".join((root / "docs/results-real-models.md").read_text(encoding="utf-8").split())
     for model, stopped, total in (("qwen", 498, 1043), ("gemma", 159, 201)):
         folders = [
             f for f in (root / "results/live").glob(f"*{model}*") if f.name[:10] <= "2026-12-19"

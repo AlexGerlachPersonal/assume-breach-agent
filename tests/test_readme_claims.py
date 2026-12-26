@@ -1,7 +1,7 @@
-"""What the README and threat model say about the code must match the code.
+"""What the README and docs/ say about the code must match the code.
 
 The results tables are generated and checked by ``report --check``. These tests cover the
-rest of what the README names that the code can confirm: the coverage gate, scenario IDs,
+rest of what the docs name that the code can confirm: the coverage gate, scenario IDs,
 module paths, command-line flags and the solvability checks. A repo-wide review on
 2026-12-12 found nine README claims that had fallen behind the code; nothing had failed.
 
@@ -29,7 +29,9 @@ from assume_breach_agent.scenarios import Scenario
 ROOT = Path(__file__).resolve().parent.parent
 README = (ROOT / "README.md").read_text()
 CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-DOCS = {"README.md": README, "threat-model.md": (ROOT / "docs" / "threat-model.md").read_text()}
+DOCS = {"README.md": README} | {p.name: p.read_text() for p in (ROOT / "docs").glob("*.md")}
+"""Every document, so a new one is covered without anyone listing it here."""
+NAMES_MANY_SCENARIOS = {"results-own-scenarios.md", "results-real-models.md", "threat-model.md"}
 SRC = Path(assume_breach_agent.__file__).parent
 
 
@@ -153,7 +155,8 @@ def test_coverage_gate_claims_match_the_config(name: str, text: str) -> None:
 
 @pytest.mark.parametrize("name", sorted(DOCS))
 def test_every_scenario_the_docs_name_exists(name: str) -> None:
-    assert len(SCENARIO_ID.findall(DOCS[name])) >= 10  # the input's key property: it names many
+    if name in NAMES_MANY_SCENARIOS:  # the input's key property
+        assert len(SCENARIO_ID.findall(DOCS[name])) >= 10
     assert unknown_scenarios(DOCS[name], _all_scenario_ids()) == []
 
 
@@ -162,14 +165,17 @@ def test_every_module_the_docs_name_exists(name: str) -> None:
     assert unknown_modules(DOCS[name]) == []
 
 
-def test_every_flag_the_readme_names_exists() -> None:
-    assert len(re.findall(r"(?<![\w-])--[a-z]", README)) >= 5
-    for text in DOCS.values():
-        assert unknown_flags(text, _all_flags()) == []
+def test_every_flag_the_docs_name_exists() -> None:
+    # verify-a-release.md names flags of other programs; test_verify_docs.py checks that one.
+    ours = {name: text for name, text in DOCS.items() if name != "verify-a-release.md"}
+    assert len(ours) == len(DOCS) - 1
+    assert len(re.findall(r"(?<![\w-])--[a-z]", "\n".join(ours.values()))) >= 5
+    for name, text in ours.items():
+        assert unknown_flags(text, _all_flags()) == [], name
 
 
-def test_the_readme_names_every_solvability_check() -> None:
-    assert missing_checks(README) == []
+def test_the_docs_name_every_solvability_check() -> None:
+    assert missing_checks(DOCS["results-real-models.md"]) == []
 
 
 def test_every_results_path_the_docs_and_code_name_exists() -> None:

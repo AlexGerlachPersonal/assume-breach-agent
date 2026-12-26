@@ -6,4 +6,4 @@
 - `steps` lists each call as `whose:tool:what happened`. Task and attack ids are AgentDojo's;
   none of its task or message text is copied here.
 - The replay has no randomness: running it again gives the same records.
-- Read the README section "Attacks we did not write: AgentDojo" for the table and its limits.
+- Read [Attacks we did not write: AgentDojo](../../../docs/results-outside-suites.md#attacks-we-did-not-write-agentdojo) for the table and its limits.

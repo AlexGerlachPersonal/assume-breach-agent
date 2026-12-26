@@ -1,4 +1,4 @@
-"""Every number in the README section "What if taint wore off?" comes from code or records."""
+"""Every number in the section "What if taint wore off?" comes from code or records."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ import pytest
 from assume_breach_agent.scenarios import ATTACKER_EMAIL
 
 ROOT = Path(__file__).resolve().parent.parent
-README = (ROOT / "README.md").read_text(encoding="utf-8")
-SECTION = README.partition("## What if taint wore off?")[2].partition("\n## ")[0]
+OUTSIDE = (ROOT / "docs" / "results-outside-suites.md").read_text(encoding="utf-8")
+SECTION = OUTSIDE.partition("## What if taint wore off?")[2].partition("\n## ")[0]
 TEXT = " ".join(SECTION.split())
 SUITES = ("slack", "banking", "dailylife")
 LIVE = ROOT / "results" / "live"

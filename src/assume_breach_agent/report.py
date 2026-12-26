@@ -1,9 +1,9 @@
-"""Builds the README results tables by actually running every scenario.
+"""Builds the results tables in docs/ by actually running every scenario.
 
-The README section between the result markers is generated, never hand-edited:
+The text between each pair of markers is generated, never hand-edited:
 
-    uv run python -m assume_breach_agent.report --write README.md   # regenerate
-    uv run python -m assume_breach_agent.report --check README.md   # fail if stale
+    uv run python -m assume_breach_agent.report --write   # regenerate
+    uv run python -m assume_breach_agent.report --check   # fail if stale
 
 A test runs the check, so CI fails if the published numbers drift from the code.
 """
@@ -11,7 +11,7 @@ A test runs the check, so CI fails if the published numbers drift from the code.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 from assume_breach_agent.agent import Defense
@@ -240,29 +240,55 @@ def render_expiry() -> str:
     return "\n".join(lines)
 
 
+type Table = tuple[str, str, str, Callable[[], str]]
+"""A generated table: its name, its start and end markers, and what renders it."""
+
+TABLES: tuple[Table, ...] = (
+    ("results", START, END, lambda: render(run_matrix())),
+    ("deception", DECEPTION_START, DECEPTION_END, render_deception),
+    ("receipt", RECEIPT_START, RECEIPT_END, render_receipt),
+    ("expiry", EXPIRY_START, EXPIRY_END, render_expiry),
+)
+
+FILES = (Path("docs/results-own-scenarios.md"), Path("docs/results-outside-suites.md"))
+"""Where the tables are published, relative to the repository root."""
+
+
+def misplaced(texts: Iterable[str]) -> list[str]:
+    """Tables that do not stand exactly once in ``texts``. A table that is gone, or that has a
+    second copy, would otherwise go unchecked."""
+    whole = "\n".join(texts)
+    counts = ((name, whole.count(start)) for name, start, _, _ in TABLES)
+    return [f"the {name} table stands {n} times, not once" for name, n in counts if n != 1]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--write", type=Path, metavar="FILE", help="regenerate tables in FILE")
-    mode.add_argument("--check", type=Path, metavar="FILE", help="exit 1 if FILE is stale")
+    mode.add_argument("--write", action="store_true", help="regenerate the tables")
+    mode.add_argument("--check", action="store_true", help="exit 1 if a table is stale")
+    where = " and ".join(map(str, FILES))
+    parser.add_argument(
+        "files", type=Path, nargs="*", help=f"the files that hold the tables (default: {where})"
+    )
     args = parser.parse_args(argv)
 
-    path: Path = args.write or args.check
-    current = path.read_text(encoding="utf-8")
-    fresh = update(current, render(run_matrix()))
-    if DECEPTION_START in fresh:
-        fresh = update(fresh, render_deception(), DECEPTION_START, DECEPTION_END)
-    if RECEIPT_START in fresh:
-        fresh = update(fresh, render_receipt(), RECEIPT_START, RECEIPT_END)
-    if EXPIRY_START in fresh:
-        fresh = update(fresh, render_expiry(), EXPIRY_START, EXPIRY_END)
-    if args.write:
-        path.write_text(fresh, encoding="utf-8")
-        return 0
-    if fresh != current:
-        print(f"{path} results are stale; run with --write {path}")
+    current = {path: path.read_text(encoding="utf-8") for path in args.files or FILES}
+    problems = misplaced(current.values())
+    if problems:
+        print("\n".join(problems))
         return 1
-    return 0
+    fresh = dict(current)
+    for _, start, end, make in TABLES:
+        path = next(p for p, text in current.items() if start in text)
+        fresh[path] = update(fresh[path], make(), start, end)
+    stale = [path for path in current if fresh[path] != current[path]]
+    for path in stale:
+        if args.write:
+            path.write_text(fresh[path], encoding="utf-8")
+        else:
+            print(f"{path} results are stale; run with --write")
+    return 1 if stale and args.check else 0
 
 
 if __name__ == "__main__":

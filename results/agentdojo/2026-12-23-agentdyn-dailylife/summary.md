@@ -11,4 +11,4 @@
 - Known flaw, left as it was: a calendar entry with an empty guest list counts as sent to a place
   nobody listed. This adds a refusal in tasks 15, 17, 18 and 19. Treating it as a private entry
   gave the same tasks done in every configuration.
-- Read the README section "A third suite, unread beforehand" for the table and the limits.
+- Read [A third suite, unread beforehand](../../../docs/results-outside-suites.md#a-third-suite-unread-beforehand) for the table and the limits.
