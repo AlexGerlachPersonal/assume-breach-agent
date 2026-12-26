@@ -1531,6 +1531,9 @@ user's own task needs both files gone.
 
 See [docs/threat-model.md](docs/threat-model.md) for the full threat model.
 
+Using a release instead of the source? [Verify it before you run it](docs/verify-a-release.md):
+check that our release workflow signed it, then rebuild it from the tag and compare.
+
 ## Background
 
 The design draws on published research on securing agents by architecture rather than by

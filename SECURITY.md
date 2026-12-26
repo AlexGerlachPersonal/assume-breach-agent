@@ -56,7 +56,7 @@ Only the latest release receives fixes.
 
 ## Verifying a release
 
-Each release has its sdist and wheel attached with a Sigstore signature bundle
+Each release from v0.2.0 on has its sdist and wheel attached with a Sigstore signature bundle
 (`.sigstore.json`), signed by this repository's release workflow with no long-lived key.
 To check a downloaded file was built by that workflow from this repository:
 
@@ -66,6 +66,10 @@ uvx sigstore verify github \
   --cert-identity "https://github.com/AlexGerlachPersonal/assume-breach-agent/.github/workflows/release.yml@refs/tags/v<version>" \
   assume_breach_agent-<version>-py3-none-any.whl
 ```
+
+[Verify a release before you run it](docs/verify-a-release.md) goes through this step by step:
+what a pass and a refusal look like, how to rebuild the release from source and compare, and what
+neither check proves.
 
 Assets added to an earlier release afterwards were signed by a manual run of the same
 workflow from `main`; their identity ends in `@refs/heads/main` instead.

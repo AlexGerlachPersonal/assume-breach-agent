@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A guide to verifying a release (`docs/verify-a-release.md`): check the signature, see a tampered
+  copy refused, rebuild the source archive from the tag and compare. For v0.3.0 the rebuilt archive
+  is byte-identical. SECURITY.md said every release has signed files; v0.1.0 and v0.1.1 have none.
 - `Policy.named_places`: the tools listed may send private data to a place the user's request names,
   such as a form on a website, and `named_places_problems` catches a misspelled tool name. On
   AgentDyn's dailylife suite honest tasks went from 0 to 4 of 12 with 0 of 96 attacks before and
