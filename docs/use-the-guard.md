@@ -16,7 +16,7 @@ There is no PyPI package. Install from GitHub, and pin the commit you reviewed:
 uv add "assume-breach-agent @ git+https://github.com/AlexGerlachPersonal/assume-breach-agent@<commit>"
 ```
 
-The guard is newer than release v0.4.0, so that release does not contain it.
+Release v0.5.0 is the first that contains the guard.
 
 ## Three steps
 

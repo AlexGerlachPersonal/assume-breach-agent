@@ -68,7 +68,8 @@ triggers another try. An agent that stops there triggers none, so treat that ale
 
 ## Search the log
 
-Every refusal carries a fixed rule name, which stays the same when the wording of a reason changes:
+Every refusal by the guard, the default defenses and `KnownPlaces` carries a fixed rule name, which stays the same
+when the wording of a reason changes. A defense that sets none, such as your own, is logged under its own name.
 
 ```bash
 jq -c 'select(.rules | index("decoy")) | {task, action, rules}' audit.jsonl

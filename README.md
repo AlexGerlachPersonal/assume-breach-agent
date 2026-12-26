@@ -214,7 +214,7 @@ The full list is in [Honest limitations](docs/limitations.md) and the
 | [Threat model](docs/threat-model.md) | Attackers, assumptions, each defense, mapped to MITRE ATLAS and OWASP |
 | [Reproduce the results](docs/reproduce.md) | Commands for the tables, the tests and every p-value |
 | [Verify a release](docs/verify-a-release.md) | How to check that a download is really ours |
-| [Changelog](CHANGELOG.md) | What changed. The latest release is v0.4.0; `main` may be ahead of it |
+| [Changelog](CHANGELOG.md) | What changed. The latest release is v0.5.0; `main` may be ahead of it |
 
 ## Background
 

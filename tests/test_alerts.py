@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -281,3 +283,24 @@ def test_a_defense_without_rule_names_is_known_by_its_own() -> None:
     watch = Watch(AuditLog(), alert=heard.append)
     Guard("x", POLICY, TOOLS, defenses=lambda p: (Old(),), audit=watch).check("inbox", {})
     assert [a.signal for a in heard] == ["old"]
+
+
+@pytest.mark.parametrize("module", ["guard", "defenses", "known_places", "alerts"])
+def test_every_refusal_has_a_rule_name_and_the_docs_list_it(module: str) -> None:
+    root = Path(__file__).parents[1]
+    listed = (root / "docs/alerts.md").read_text(encoding="utf-8")
+    source = (root / f"src/assume_breach_agent/{module}.py").read_text(encoding="utf-8")
+    seen = 0
+    for node in ast.walk(ast.parse(source)):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
+            continue
+        allows = bool(node.args) and ast.unparse(node.args[0]) == "Verdict.ALLOW"
+        if node.func.id not in {"Decision", "_refuse"} or allows:
+            continue
+        rule = node.args[3 if node.func.id == "Decision" else 1 :]
+        assert rule, f"line {node.lineno} refuses without a rule name"
+        if isinstance(rule[0], ast.Constant):  # else it is the parameter of ``_refuse``
+            name = str(rule[0].value)
+            assert f"`{name}`" in listed, f"docs/alerts.md does not list {name}"
+            seen += 1
+    assert seen
