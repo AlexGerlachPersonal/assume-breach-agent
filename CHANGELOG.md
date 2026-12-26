@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Taint that wears off, measured (`assume_breach_agent.task_taint`): the taint tracking rules with one
+  label for the whole task, optionally counting only the last N results, and an agent that repeats
+  refused calls. Wearing off after three or more results won back no honest task in AgentDojo's slack
+  and banking suites or AgentDyn's dailylife suite, and an agent that repeats refused calls got every
+  attack through. `scripts/expiry_on_records.py` asks the same of saved real-model runs: after 10
+  results, 2 of 45 Qwen3.5-4B attack runs would have reached the attacker's goal. A comparison, not a
+  recommended setting; the default defenses and all earlier results are unchanged.
+- `ProposedCall.read`: the labels of each result a run has read so far, in order.
+
+### Documentation
+
+- The README now says that with a real model our labels per value act like one label for the whole
+  task: text the model types carries every label read so far, and no real-model run or benchmark
+  replay passes values by reference.
+
 ## [0.4.0] - 2026-12-26
 
 The defenses now face tasks and attacks written by others (AgentDojo and AgentDyn, replayed

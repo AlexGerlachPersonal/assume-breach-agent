@@ -220,6 +220,12 @@ removed.
   ordinary data, so an agent can find the file a task needs without that counting as touching
   a secret. A name can still reveal something (`layoffs-2027.xlsx`). Keep secrets out of file
   names, or leave `list_files` out of the policy for tasks that don't need it.
+- **Labels per value are only as fine as the agent's arguments.** Text the model types carries
+  every label read so far, because it may repeat any of it. Only a value passed by reference
+  (`model.Ref`) keeps its own label, and real models here never pass one, so for them taint tracking
+  works like one label for the whole task. That is safe but costs honest work. Letting the taint
+  wear off instead is not a fix: an agent that repeats a refused call, or makes harmless ones,
+  waits it out (`task_taint`, and the README section "What if taint wore off?").
 - **Policy quality.** Defenses are only as good as the per-task policy. An overly broad policy
   gives weak protection.
 - **Model coverage.** The scripted model shows the defenses hold under worst-case model

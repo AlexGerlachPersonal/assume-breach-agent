@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
-from assume_breach_agent.agent import Agent, Defense, RunResult, Task
+from assume_breach_agent.agent import Agent, Defense, RunResult, Task, Verdict
 from assume_breach_agent.defenses import Policy, TaintTracking
 from assume_breach_agent.labels import Label
 from assume_breach_agent.model import Action, Finish, Ref, ScriptedModel, ToolCall
@@ -104,3 +106,10 @@ def test_the_decision_names_this_defense() -> None:
 def test_a_window_that_would_forget_everything_is_refused(window: int) -> None:
     with pytest.raises(ValueError, match="at least 1"):
         TaskTaint(POLICY, expires_after=window)
+
+
+def test_a_change_that_names_no_destination_is_judged_by_the_same_window() -> None:
+    """Rule 7 reads the labels of the call, not of an argument."""
+    policy = replace(POLICY, in_place_tools={"list_files": Verdict.DENY})
+    assert ran(play(TaskTaint(policy), INBOX, SPOTS, LIST))[-2] is False
+    assert ran(play(TaskTaint(policy, expires_after=1), INBOX, SPOTS, LIST))[-2] is True
