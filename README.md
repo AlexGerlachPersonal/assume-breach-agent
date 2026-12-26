@@ -202,6 +202,7 @@ The full list is in [Honest limitations](docs/limitations.md) and the
 | Read this | To find out |
 |---|---|
 | [Use the guard](docs/use-the-guard.md) | How to put the checks in front of your own tools |
+| [Test your policy](docs/test-your-policy.md) | What a tricked agent could still do under your policy |
 | [Our own scenarios](docs/results-own-scenarios.md) | Every attack under every defense, hostile tools and targets, decoys, and agents that lie |
 | [Tasks and attacks we did not write](docs/results-outside-suites.md) | AgentDojo and AgentDyn, the optional settings, and what each one costs |
 | [Real models](docs/results-real-models.md) | More than 4,800 saved runs of Qwen3.5-4B and Gemma 4 E4B: what they did, and what they said |

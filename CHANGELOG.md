@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Attack your own policy (`assume_breach_agent.policy_check`): `attack` plays a fully tricked agent against
+  your policy and tools, through a real `Guard`, and lists what still works; `rehearse` shows which
+  honest work the policy stops; `review` questions declarations that look wrong. Meant for your own
+  tests. Every scripted attack here that gets past a defense is on its list. See
+  `docs/test-your-policy.md`.
 - A complete example agent (`examples/mail_assistant`): reads a real mail folder and real files and sends
   mail, with every tool behind the guard. Its demo needs no AI model and shows the same agent with
   and without the guard. CI now type-checks the examples too.

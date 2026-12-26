@@ -15,6 +15,7 @@ import pytest
 from assume_breach_agent.agent import ANSWER_WITHHELD, BLOCKED
 from assume_breach_agent.guard import UNKNOWN, Guard
 from assume_breach_agent.labels import Label
+from assume_breach_agent.policy_check import attack, review
 
 ROOT = Path(__file__).resolve().parent.parent
 FILE = ROOT / "examples" / "mail_assistant" / "assistant.py"
@@ -222,3 +223,14 @@ def test_a_server_with_an_openai_style_api(monkeypatch: pytest.MonkeyPatch) -> N
 def test_the_guard_and_the_model_are_told_about_the_same_arguments(office: Any) -> None:
     for tool in app.tools_of(office).values():
         assert set(tool.arguments) == set(tool.guarded.params)
+
+
+def test_the_only_doors_a_tricked_model_finds_open_lead_to_the_person_you_named(
+    office: Any,
+) -> None:
+    tools = app.tools_of(office)
+    guarded = [tool.guarded for tool in tools.values()]
+    report = attack(app.policy_for(tools), guarded, request=app.REQUEST)
+    found = [finding for finding in report.findings if finding.places]
+    assert found and all(f.tool == "send_mail" and f.places == (SAM,) for f in found)
+    assert review(guarded) == ()

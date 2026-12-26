@@ -49,3 +49,5 @@ uv run python examples/mail_assistant/assistant.py --url http://127.0.0.1:8080/v
 - After reading mail, it can't write to anyone you neither named nor listed. "Reply to everyone who wrote
   today" fails unless you use `--ask`.
 - It's an example. Nobody has used it in production.
+
+[Attacking its policy](../../docs/test-your-policy.md) finds the first point too, and a test pins that answer.
