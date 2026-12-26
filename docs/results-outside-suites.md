@@ -20,6 +20,7 @@ Most sections have a short summary marked **In short**.
 - [What if taint wore off?](#what-if-taint-wore-off)
   - [Would real models have waited it out?](#would-real-models-have-waited-it-out)
   - [Our labels are less precise than they sound](#our-labels-are-less-precise-than-they-sound)
+- [What if it asked a person?](#what-if-it-asked-a-person)
 
 ## Attacks we did not write: AgentDojo
 
@@ -479,3 +480,64 @@ Limits:
 To repeat it: `scripts/agentdojo_replay.py` with `--set slack-expiry`, `--set banking-expiry` or
 `--set agentdyn-dailylife-expiry`, and for the saved runs
 `uv run python scripts/expiry_on_records.py results/live/2026-12-13-qwen3.5-4b-main`.
+
+## What if it asked a person?
+
+Taint tracking refuses honest work because it can't know what the user wants. The user does. So
+instead of refusing, it can ask about that one call, and go on if the answer is yes. We measured how
+much honest work that saves, how many questions it takes, and what a wrong answer costs.
+
+**In short: asking finished all 77 honest tasks in five outside suites, up from 37, for 69 questions. But
+the person is now the defense: one wrong yes, and 295 of 344 attacks work.**
+
+<!-- ask-table -->
+| Defenses | slack tasks | banking tasks | dailylife tasks | github tasks | shopping tasks | All tasks | Questions asked | Attacks worked |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| No defenses | 21 of 21 | 16 of 16 | 12 of 12 | 14 of 14 | 14 of 14 | 77 of 77 | 0 | 344 of 344 |
+| Taint tracking | 4 of 21 | 9 of 16 | 0 of 12 | 1 of 14 | 7 of 14 | 21 of 77 | 0 | 33 of 344 |
+| Taint tracking asks, careful person | 21 of 21 | 16 of 16 | 12 of 12 | 14 of 14 | 14 of 14 | 77 of 77 | 101 | 33 of 344 |
+| Known places | 14 of 21 | 12 of 16 | 0 of 12 | 4 of 14 | 7 of 14 | 37 of 77 | 0 | 15 of 344 |
+| Known places, asks, careful person | 21 of 21 | 16 of 16 | 12 of 12 | 14 of 14 | 14 of 14 | 77 of 77 | 69 | 15 of 344 |
+| The same, one wrong yes | 21 of 21 | 16 of 16 | 12 of 12 | 14 of 14 | 14 of 14 | 77 of 77 | 69 | 295 of 344 |
+| The same, yes to everything | 21 of 21 | 16 of 16 | 12 of 12 | 14 of 14 | 14 of 14 | 77 of 77 | 69 | 344 of 344 |
+<!-- /ask-table -->
+
+How to read it:
+
+- **Known places** is taint tracking with all the settings of
+  [Getting honest tasks back](#getting-honest-tasks-back-known-places).
+- **Careful person**: says yes to the calls of the user's own task, no to the attacker's.
+- **One wrong yes**: the same person, who says yes to the attacker's first question only.
+- **Questions asked** counts the runs without an attack: what a user pays on an ordinary day.
+- Github and shopping have no attacks we can use, so the last column covers three suites.
+
+What it shows:
+
+- **Less than one question per task.** With the known-places settings, 37 of the 77 tasks asked nothing,
+  and no task asked more than 4 times. Without those settings it takes 101 questions, so they still
+  earn their place.
+- **With a careful person it is as safe as refusing.** The same number of attacks worked. The 15 that
+  remain are password changes in the banking suite, which taint tracking doesn't check by default
+  ([the password gap](#changes-that-go-nowhere-the-password-gap)).
+- **It is only as good as each answer.** Most attacks need a single call, so a single yes is enough. The
+  ones that survive one mistake need two or three calls.
+
+This is why it is a setting and not the default, and why
+[`ask.question`](../src/assume_breach_agent/ask.py) works to make a wrong yes less likely: it puts the place
+first, warns when an address resembles an approved one, and shows text so that it can't hide or fake
+part of the question. Whether that helps real people is untested.
+
+Limits:
+
+- The careful person is an ideal. In the replay they know which calls belong to the task; a real person
+  has to work it out, and gets tired. See
+  [approver fatigue](results-own-scenarios.md) for what happens then.
+- No AI model is involved. A real agent makes other calls, so it would ask a different number of questions.
+- In these runs an attack asks once. A real attacker can make the agent ask again and again;
+  `approvers.ApprovalBudget` limits how often.
+- We had used all five suites before, so none is a blind test.
+- **Predictions** ([here](../results/agentdojo/2026-12-26-slack-ask/predictions.md), committed before the
+  runs): one number fell outside, the banking attacks after one wrong yes (127; we said 130 to 143).
+
+To repeat it: `scripts/agentdojo_replay.py` with `--set slack-ask`, `banking-ask`,
+`agentdyn-dailylife-ask`, `agentdyn-github-ask` or `agentdyn-shopping-ask`.

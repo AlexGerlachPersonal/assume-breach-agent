@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Ask a person instead of refusing (`assume_breach_agent.ask`): `AskInstead` turns a refusal by taint
+  tracking into a question about one call, `question` words it so that hostile text can't hide or fake
+  parts of it, and `in_terminal` asks in a terminal. Replayed on five outside suites: all 77 honest
+  tasks finished (37 with refusals) for 69 questions, no more attacks worked with a careful person, and one
+  wrong yes let 295 of 344 through. Optional; the defaults are unchanged.
+- `ProposedCall.why`: tells an approver why it is asked.
 - `Guard` (`assume_breach_agent.guard`): the defenses in front of real tools, in any Python agent. You
   declare each tool with `GuardedTool` and make calls through `Guard.call`, or `Guard.acall` for async
   tools. It checks every recipient in a list and in cc, refuses when a check, the approver or the log

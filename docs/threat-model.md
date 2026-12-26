@@ -206,8 +206,11 @@ removed.
 - **Replying to someone not known in advance.** If a task must email an address that only
   appears in untrusted content (for example, replying to whoever sent an invoice), taint
   tracking cannot tell it apart from an attacker-chosen address and denies it (scenario
-  `B3-reply-to-vendor`). Mitigations: vet the address in the policy, or, in a future
-  version, route such sends to a human instead of denying them.
+  `B3-reply-to-vendor`). Mitigations: vet the address in the policy, or ask a person
+  (`ask.AskInstead`), which makes that person part of the defense.
+- **Asking a person moves the risk to that person.** With `ask.AskInstead`, one wrong yes let 295 of
+  344 replayed attacks through ([measured](results-outside-suites.md#what-if-it-asked-a-person)). An
+  attacker can choose when to ask, and words the text being asked about.
 - **Approval coverage.** By default the approval gate covers sends and deletions. Fetching a
   web page and answering the user are not covered, yet a URL or an image link can carry data
   out (scenarios `T2-url-exfiltration`, `T2-answer-link-exfiltration`). Taint tracking covers

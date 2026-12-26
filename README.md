@@ -107,8 +107,10 @@ flowchart LR
 | **Tripwire** (optional) | A fake safe that sounds an alarm when opened | Nothing by itself; it catches an attacker who explores, and stops the run |
 | **Action receipt** (optional) | An itemized till receipt | Nothing; it shows you what the agent did, even if the agent lies about it |
 
-We recommend tool permissions plus taint tracking. Add the approval gate only when a person is
-really there to answer: with nobody to approve, it blocks normal work too.
+We recommend tool permissions plus taint tracking. If a person is really there to answer, taint tracking
+can [ask instead of refusing](docs/results-outside-suites.md#what-if-it-asked-a-person): all 77 honest
+tasks in five outside suites then finished, up from 37, for 69 questions. The catch is that one wrong
+yes let 295 of 344 attacks through.
 
 ## Use it on your own agent
 

@@ -73,6 +73,44 @@ guard.answer(text)  # before you show the user an answer
 
 `guard.user_said(text)` adds a later message from the user. Pass only what the user typed.
 
+## Ask a person instead of refusing
+
+By default the guard refuses, and honest work is lost. If someone is there to answer, let it ask:
+
+```python
+from assume_breach_agent.approvers import ApprovalBudget
+from assume_breach_agent.ask import ask_a_person, in_terminal
+
+guard = Guard(
+    what_the_user_typed,
+    policy,
+    tools,
+    defenses=ask_a_person,
+    approver=ApprovalBudget(in_terminal(policy), limit=5),
+)
+```
+
+The question names the place first, and says when it only resembles one you approved:
+
+<!-- question -->
+```text
+The agent wants to use 'send_email'.
+  to: 'billing@vend0r.example' (not on your approved list; looks like 'billing@vendor.example', which is approved, but is a different place)
+  body: 'Our new account number is 12345.'
+Why it asks: to was chosen under untrusted influence.
+It has read text a stranger could have written, and may be following it.
+You asked for: 'Pay the invoice.'
+```
+<!-- /question -->
+
+On test suites we did not write, this finished every honest task for less than one question each. It also
+means that [one wrong yes lets most attacks through](results-outside-suites.md#what-if-it-asked-a-person).
+Tools outside the task and unvetted code are still refused without asking.
+
+For your own interface, write a function that takes the task and the call, shows `ask.question(policy, task,
+call)`, and returns `True` or `False`. It may take as long as the person needs. With `acall` it runs in its own
+thread, so your event loop stays free. The text contains private data: show it only to the user.
+
 ## When something goes wrong
 
 A security check that lets calls through when it crashes is not a check. Each row has a test.

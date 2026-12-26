@@ -12,7 +12,7 @@ from assume_breach_agent.approvers import ApprovalBudget
 from assume_breach_agent.ask import HEAD, TAIL, AskInstead, ask_a_person, in_terminal, question
 from assume_breach_agent.defenses import Policy, TaintTracking, Tripwire
 from assume_breach_agent.guard import Guard, GuardedTool
-from assume_breach_agent.labels import Label
+from assume_breach_agent.labels import Label, Value
 from assume_breach_agent.tools import ToolKind
 
 VENDOR, LOOKALIKE = "billing@vendor.example", "billing@vend0r.example"
@@ -144,8 +144,9 @@ def test_nobody_at_the_keyboard_means_no() -> None:
     def closed(prompt: str) -> str:
         raise EOFError
 
-    for approver in (in_terminal(POLICY, closed, lambda: True), in_terminal(POLICY, closed)):
-        assert not tainted(approver).check("send", {"to": LOOKALIKE, "body": "x"}).allowed
+    call = ProposedCall(OTHER.declaration(), {"to": Value(LOOKALIKE)})
+    assert in_terminal(POLICY, closed, lambda: True)(Task("Hi."), call) is False
+    assert in_terminal(POLICY, lambda prompt: "yes", lambda: False)(Task("Hi."), call) is False
 
 
 def test_an_answer_can_be_asked_about_too() -> None:
