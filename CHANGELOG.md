@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A dry run (`Guard(..., dry_run=True)`): allows every call, asks nobody, and logs what it would have
+  refused. `python -m assume_breach_agent.log_summary` counts that by tool and rule and names the setting to look
+  at. Audit records now also carry `run`, which tells tasks in one file apart.
 - Alerts and containment (`assume_breach_agent.alerts`): `Watch` sends one alert per signal and calls your
   function to revoke the agent's keys when a defense halts it; if that fails it says so and tries again.
   Every refusal now carries a fixed rule name (`Decision.rule`), also in the audit log as `rules`. Two Sigma

@@ -116,6 +116,29 @@ For your own interface, write a function that takes the task and the call, shows
 call)`, and returns `True` or `False`. It may take as long as the person needs. With `acall` it runs in its own
 thread, so your event loop stays free. The text contains private data: show it only to the user.
 
+## Try it without refusing anything
+
+A new policy usually refuses too much. Find out before your users do: a dry run allows every call, asks nobody
+and writes down what it would have refused.
+
+```python
+guard = Guard(
+    what_the_user_typed, policy, tools, audit=AuditLog(open("audit.jsonl", "a")), dry_run=True
+)
+```
+
+Use your agent as usual for a while, then count:
+
+```bash
+python -m assume_breach_agent.log_summary audit.jsonl
+```
+
+It lists each tool and rule with the number of calls and tasks, and names the setting that rule answers to. Before
+you loosen one, see [what that opens](test-your-policy.md).
+
+**A dry run protects nothing.** It gives a warning each time it starts, and refuses to start without a log. Don't leave it
+on. Its counts are estimates too: an agent whose first call is refused may do something else next.
+
 ## When something goes wrong
 
 A security check that lets calls through when it crashes is not a check. Each row has a test.

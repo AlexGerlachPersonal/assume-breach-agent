@@ -27,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import warnings
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 
@@ -157,8 +158,17 @@ class Guard:
         approver: Approver = deny_all,
         audit: AuditSink | None = None,
         refusal: RefusalMessage = flat_refusal,
+        dry_run: bool = False,
     ) -> None:
-        """``request``: what the user asked for, in the user's own words. It is trusted."""
+        """``request``: what the user asked for, in the user's own words. It is trusted.
+
+        ``dry_run``: refuse nothing, ask nobody, and log what would have been refused. For trying
+        a policy on a real agent. It protects nothing, so it needs an audit log, and warns."""
+        if dry_run:
+            if audit is None:
+                raise ValueError("a dry run without an audit log tells nobody anything")
+            warnings.warn("Guard is in a dry run: it allows every call", stacklevel=2)
+        self._dry_run = dry_run
         self._tools: dict[str, GuardedTool] = {}
         for tool in tools:
             if tool.name in self._tools:
@@ -276,6 +286,8 @@ class Guard:
             with self._lock:
                 calls, said = self._ask_defenses(name, args)
                 verdicts = {decision.verdict for each in said for decision in each}
+                if self._dry_run:  # nobody is asked
+                    return self._decide(name, calls, said, verdicts <= {Verdict.ALLOW})
                 if Verdict.NEEDS_APPROVAL not in verdicts or verdicts & _REFUSALS:
                     return self._decide(name, calls, said, not verdicts & _REFUSALS)
             # The lock is free while a person thinks: other calls in this conversation go on.
@@ -288,25 +300,15 @@ class Guard:
             with self._lock:
                 if approved and self._ask_defenses(name, args) != (calls, said):
                     # Something was read or said meanwhile: the yes was about another situation.
-                    said = (
-                        *said,
-                        (
-                            _refuse(
-                                "the conversation changed while a person was asked",
-                                "changed-meanwhile",
-                            ),
-                        ),
-                    )
+                    changed = "the conversation changed while a person was asked"
+                    said += (_refuse(changed, "changed-meanwhile"),)
                     approved = False
                 return self._decide(name, calls, said, approved)
         except _Undeclared as problem:
-            said = (*said, (_refuse(str(problem), "undeclared"),))
+            said += (_refuse(str(problem), "undeclared"),)
         except Exception as error:
             # Only the type: the message could quote sensitive data into the log.
-            said = (
-                *said,
-                (_refuse(f"a check failed with {type(error).__name__}", "check-failed"),),
-            )
+            said += (_refuse(f"a check failed with {type(error).__name__}", "check-failed"),)
         with self._lock:
             return self._decide(name, calls, said, False)
 
@@ -331,17 +333,20 @@ class Guard:
     ) -> Judgement:
         """Records the outcome. Called once per check, with the lock held."""
         decisions = tuple(decision for each in said for decision in each)
-        self._halted |= any(decision.verdict is Verdict.HALT for decision in decisions)
+        if self._dry_run and not allowed:
+            allowed = True
+            decisions += (Decision(Verdict.ALLOW, "guard", "a dry run: allowed anyway", "dry-run"),)
+        else:
+            self._halted |= any(decision.verdict is Verdict.HALT for decision in decisions)
         try:
             self._log(name, calls, decisions, allowed)
         except Exception as error:  # nothing runs without a record
-            allowed = False
-            decisions += (
-                _refuse(f"the audit log failed with {type(error).__name__}", "log-failed"),
-            )
+            allowed = self._dry_run
+            decisions += _refuse(f"the audit log failed with {type(error).__name__}", "log-failed")
         if name is not None:
             if allowed:
-                returns = self._tools[name].returns
+                tool = self._tools.get(name)  # None: not declared, in a dry run
+                returns = UNKNOWN if tool is None else tool.returns
                 self._pending.append((name, returns if isinstance(returns, Label) else UNKNOWN))
             else:
                 self._read.append(Label.NONE)
@@ -435,8 +440,8 @@ class _Undeclared(Exception):
 _REFUSALS = {Verdict.DENY, Verdict.HALT}
 
 
-def _refuse(reason: str, rule: str) -> Decision:
-    return Decision(Verdict.DENY, "guard", reason, rule)
+def _refuse(reason: str, rule: str) -> tuple[Decision, ...]:
+    return (Decision(Verdict.DENY, "guard", reason, rule),)
 
 
 def _policy_problems(policy: Policy, tools: Mapping[str, Tool]) -> list[str]:

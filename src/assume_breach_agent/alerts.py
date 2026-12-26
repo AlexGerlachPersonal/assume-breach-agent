@@ -103,7 +103,8 @@ class Watch:
         except Exception:
             self._tell("log-failed", tool, index, False)
             raise
-        halted = any(decision.verdict is Verdict.HALT for decision in step.decisions)
+        # In a dry run the call was made anyway: nothing to alert about, nothing to contain.
+        halted = not step.executed and any(d.verdict is Verdict.HALT for d in step.decisions)
         found = set(signals(task, step))
         if halted and self.containment is not Containment.DONE:
             problem = self._try_to_contain()

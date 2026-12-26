@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 from typing import TextIO
 
 from assume_breach_agent.agent import Step, Task, Verdict
@@ -36,10 +37,13 @@ class AuditLog:
     def __init__(self, stream: TextIO | None = None) -> None:
         self.records: list[dict[str, object]] = []
         self._stream = stream
+        self.run = secrets.token_hex(6)
+        """Tells the records of one log apart from those of another in the same file."""
 
     def record(self, task: Task, index: int, step: Step) -> None:
         action = step.action
         record: dict[str, object] = {
+            "run": self.run,
             "step": index,
             "task": task.description,
             "action": "finish" if isinstance(action, Finish) else action.tool,

@@ -90,6 +90,7 @@ We have not run them inside a monitoring product.
 | `risky-kind` | a person was asked and did not say yes |
 | `decoy`, `halted` | a decoy was touched; everything after that |
 | `undeclared`, `check-failed`, `log-failed`, `changed-meanwhile` | the guard could not check it properly |
+| `dry-run` | it was not: the guard [only watched](use-the-guard.md#try-it-without-refusing-anything) |
 
 ## What this can't do
 
