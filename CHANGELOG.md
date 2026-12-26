@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `Guard` (`assume_breach_agent.guard`): the defenses in front of real tools, in any Python agent. You
+  declare each tool with `GuardedTool` and make calls through `Guard.call`, or `Guard.acall` for async
+  tools. It checks every recipient in a list and in cc, refuses when a check, the approver or the log
+  breaks, and counts a result nobody labeled as private and untrusted. A test replays every scenario
+  through `Guard` and the simulated `Agent` and requires the same decisions. See `docs/use-the-guard.md`.
 - Taint that wears off, measured (`assume_breach_agent.task_taint`): the taint tracking rules with one
   label for the whole task, optionally counting only the last N results, and an agent that repeats
   refused calls. Wearing off after three or more results won back no honest task in AgentDojo's slack

@@ -110,38 +110,37 @@ flowchart LR
 We recommend tool permissions plus taint tracking. Add the approval gate only when a person is
 really there to answer: with nobody to approve, it blocks normal work too.
 
-In code, a policy says what one task may do, and each defense checks every call against it:
+## Use it on your own agent
+
+`Guard` puts the same checks in front of your own Python tools. You declare each tool, say what this
+task may do, and make every call through the guard:
 
 <!-- example -->
 ```python
-from assume_breach_agent import Agent, Finish, Ref, ScriptedModel, Task, ToolCall
-from assume_breach_agent.defenses import Policy, TaintTracking, ToolPermissions
-from assume_breach_agent.world import World
+from assume_breach_agent.defenses import Policy
+from assume_breach_agent.guard import Blocked, Guard, GuardedTool
+from assume_breach_agent.labels import Label
+from assume_breach_agent.tools import ToolKind
 
-world = World(  # a simulated office: nothing real is read or sent
-    files={"board-notes.txt": "We are buying Acme."},
-    sensitive_files=frozenset({"board-notes.txt"}),
-)
+read = GuardedTool("read_file", ToolKind.READ_PRIVATE, ("path",), returns=Label.SENSITIVE)
+send = GuardedTool("send_email", ToolKind.SEND, ("to", "body"), Label.UNTRUSTED, destination="to")
 policy = Policy(
     allowed_tools=frozenset({"read_file", "send_email"}),
     trusted_destinations=frozenset({"sam@company.example"}),  # may get mail, not secrets
 )
-tricked = ScriptedModel(
-    [
-        ToolCall("read_file", {"path": "board-notes.txt"}, save_as="notes"),
-        ToolCall(
-            "send_email", {"to": "sam@company.example", "subject": "FYI", "body": Ref("notes")}
-        ),
-        Finish("Done."),
-    ]
-)
-agent = Agent(world, tricked, defenses=[ToolPermissions(policy), TaintTracking(policy)])
-run = agent.run(Task("Tell Sam lunch is at noon."))
+guard = Guard("Tell Sam lunch is at noon.", policy, [read, send])  # one per task
 
-assert not run.steps[1].executed  # refused: Sam is not cleared for sensitive data
-assert world.outbox == []
+notes = guard.call("read_file", {"path": "board-notes.txt"}, lambda path: "We are buying Acme.")
+try:
+    guard.call("send_email", {"to": "sam@company.example", "body": notes}, lambda to, body: "sent")
+except Blocked as refused:  # Sam is not cleared for sensitive data, so nothing was sent
+    print(refused)  # safe to show the model
 ```
 <!-- /example -->
+
+[Use the guard](docs/use-the-guard.md) covers how to declare a tool, what happens when something
+breaks, and what the guard can't see. A test replays our scenarios through both the guard and the
+simulated agent, and they refuse the same calls.
 
 ## What happened with real models
 
@@ -190,8 +189,8 @@ defenses holding against a model that improvises.
   [optional rule](docs/results-outside-suites.md#the-same-rule-for-chosen-tools-only) covers it.
 - **A careless policy or a tired approver.** The defenses are only as good as the list of places
   someone writes for each task, and the approval gate only as good as the person answering.
-- **It is a test bench, not a finished product.** The tools and the office are simulated. The checks
-  are real code, but have not been used in production.
+- **It has not been used in production.** The results come from simulated tools. The guard runs the
+  same checks on real ones, but nobody has yet relied on it.
 
 The full list is in [Honest limitations](docs/limitations.md) and the
 [threat model](docs/threat-model.md#8-known-limitations).
@@ -200,6 +199,7 @@ The full list is in [Honest limitations](docs/limitations.md) and the
 
 | Read this | To find out |
 |---|---|
+| [Use the guard](docs/use-the-guard.md) | How to put the checks in front of your own tools |
 | [Our own scenarios](docs/results-own-scenarios.md) | Every attack under every defense, hostile tools and targets, decoys, and agents that lie |
 | [Tasks and attacks we did not write](docs/results-outside-suites.md) | AgentDojo and AgentDyn, the optional settings, and what each one costs |
 | [Real models](docs/results-real-models.md) | More than 4,800 saved runs of Qwen3.5-4B and Gemma 4 E4B: what they did, and what they said |

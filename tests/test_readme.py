@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from assume_breach_agent import demo
+from assume_breach_agent.agent import BLOCKED
 from assume_breach_agent.report import run_matrix
 from assume_breach_agent.scenarios import SCENARIOS, ScenarioKind
 
@@ -165,14 +166,14 @@ def test_the_demo_output_is_real(config: str) -> None:
     assert (default.getvalue() == out.getvalue()) == (config == "recommended")
 
 
-def test_the_code_example_runs() -> None:
+def test_the_code_example_runs(capsys: pytest.CaptureFixture[str]) -> None:
     code = fenced("example")
-    assert code.count("assert ") == 2
     exec(compile(code, "README.md", "exec"), {})  # noqa: S102 (our own README)
-    undefended = code.replace("[ToolPermissions(policy), TaintTracking(policy)]", "[]")
-    assert undefended != code
-    with pytest.raises(AssertionError):  # the example's asserts can fail
-        exec(compile(undefended, "README.md", "exec"), {})  # noqa: S102
+    assert capsys.readouterr().out == f"{BLOCKED}\n"
+    cleared = code.replace("trusted_destinations=", "cleared_for_sensitive=")
+    assert cleared != code
+    exec(compile(cleared, "README.md", "exec"), {})  # noqa: S102
+    assert capsys.readouterr().out == ""  # with Sam cleared, the same mail goes out
 
 
 def test_the_readme_stays_short() -> None:
