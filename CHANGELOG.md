@@ -37,6 +37,10 @@ All notable changes to this project are documented here. The format follows
 - A complete example agent (`examples/mail_assistant`): reads a real mail folder and real files and sends
   mail, with every tool behind the guard. Its demo needs no AI model and shows the same agent with
   and without the guard. CI now type-checks the examples too.
+- `Guard` for the OpenAI Agents SDK (`assume_breach_agent.openai_agents`): `guard_agent` returns a copy
+  of an agent whose function tools and final answer go through the guard. It refuses an agent with
+  another way to act (handoffs, MCP servers, hosted tools, stored prompts, agents used as tools)
+  instead of guarding it in part. The SDK is not a dependency.
 - Ask a person instead of refusing (`assume_breach_agent.ask`): `AskInstead` turns a refusal by taint
   tracking into a question about one call, `question` words it so that hostile text can't hide or fake
   parts of it, and `in_terminal` asks in a terminal. Replayed on five outside suites: all 77 honest

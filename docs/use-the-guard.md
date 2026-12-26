@@ -150,6 +150,35 @@ yourself after an update.
 - If the framework fills in an argument, such as its context, name it: `injected=("context",)`, in both calls.
 - A plain function waits while a person is asked. In an async program use async functions.
 
+## With the OpenAI Agents SDK
+
+This adapter does more than `wrap`: it also checks the final answer, and refuses an agent that could act around the
+guard.
+
+```python
+from agents import Agent, Runner
+from assume_breach_agent.openai_agents import declare, guard_agent
+
+guard = Guard(
+    request,
+    policy,
+    [
+        declare(read_file, ToolKind.READ_PRIVATE, returns=Label.SENSITIVE),
+        declare(send_email, ToolKind.SEND, returns=Label.UNTRUSTED, destination="to"),
+    ],
+)
+agent = Agent(name="Assistant", tools=[read_file, send_email])  # your @function_tool functions
+result = await Runner.run(guard_agent(agent, guard), request)
+```
+
+`declare` takes the name, arguments and description from the tool; you say what it does. Make a new guard and
+a new guarded agent for each run.
+
+It builds on the SDK's tool guardrails, and those don't cover every way an agent can act. So `guard_agent`
+raises an error for an agent with handoffs, MCP servers, hosted tools such as web search, a stored prompt, or
+another agent used as a tool. A streamed answer is on the user's screen before the SDK checks it: wait for
+the run to finish before you show it.
+
 ## Try it without refusing anything
 
 A new policy usually refuses too much. Find out before your users do: a dry run allows every call, asks nobody
