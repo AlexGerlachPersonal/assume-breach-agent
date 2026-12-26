@@ -117,6 +117,39 @@ For your own interface, write a function that takes the task and the call, shows
 call)`, and returns `True` or `False`. It may take as long as the person needs. With `acall` it runs in its own
 thread, so your event loop stays free. The text contains private data: show it only to the user.
 
+## With your framework
+
+LangChain, Microsoft's Agent Framework, MCP servers and many others turn a plain Python function into a tool. Give
+them the wrapped function instead:
+
+```python
+from assume_breach_agent.functions import declare, wrap
+
+guard = Guard(
+    what_the_user_typed,
+    policy,
+    [
+        declare(read_file, ToolKind.READ_PRIVATE, returns=Label.SENSITIVE),
+        declare(send_email, ToolKind.SEND, returns=Label.UNTRUSTED, destination="to"),
+    ],
+)
+tools = [wrap(read_file, guard), wrap(send_email, guard)]  # hand these to your framework
+```
+
+The model sees the same name, description and arguments as before. A refused call returns a short text to it, and your
+function does not run.
+
+`scripts/check_frameworks.py` checks this in the real frameworks. It passed on 2026-12-26 with LangChain 1.7.0 and 1.5.3 (in its
+own agent loop), Agent Framework 1.27.0 (`agent-framework-core`) and the MCP SDK 1.29.0. CI does not install them, so run it
+yourself after an update.
+
+- **Make new tools for each task**, with a new guard. An MCP server often serves many tasks and doesn't know what the
+  user asked, so there it fits only a server that serves one task.
+- **Check the answer yourself** with `guard.answer(text)`. `wrap` only sees tool calls.
+- **Wrap every tool.** One you forget, or one the framework adds, is not checked.
+- If the framework fills in an argument, such as its context, name it: `injected=("context",)`, in both calls.
+- A plain function waits while a person is asked. In an async program use async functions.
+
 ## Try it without refusing anything
 
 A new policy usually refuses too much. Find out before your users do: a dry run allows every call, asks nobody

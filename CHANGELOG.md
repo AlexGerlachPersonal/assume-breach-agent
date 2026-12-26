@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `Guard` for any framework whose tools are Python functions (`assume_breach_agent.functions`): `declare` reads the
+  name, arguments and description from your function, and `wrap` returns the same function behind the guard. Checked
+  in LangChain, Microsoft's Agent Framework and the MCP SDK with `scripts/check_frameworks.py`; none is a dependency.
 - A policy in a file (`assume_breach_agent.policy_file`): the policy, the tools, honest tasks that must keep
   working, and what you accept that a tricked agent can still do, each with a reason. One command attacks it
   and fails if the file and the result differ, so it fits in CI. `load(...).guard(...)` runs the same file. See

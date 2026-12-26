@@ -140,8 +140,9 @@ except Blocked as refused:  # Sam is not cleared for sensitive data, so nothing 
 ```
 <!-- /example -->
 
-[Use the guard](docs/use-the-guard.md) explains each step. For a whole agent on real mail and
-files, see the [mail assistant](examples/mail_assistant/README.md).
+[Use the guard](docs/use-the-guard.md) explains each step, also
+[with LangChain and others](docs/use-the-guard.md#with-your-framework). The
+[mail assistant](examples/mail_assistant/README.md) is a whole agent on real mail and files.
 
 ## What happened with real models
 
@@ -157,8 +158,8 @@ attacks and five honest tasks, five times each.
 | Gemma 4 E4B | taint tracking | 0 of 45 | 14 of 25 |
 <!-- /models-table -->
 
-Two small models at one setting don't tell you how often other models get fooled. They show the
-defenses holding against a model that improvises.
+Two small models don't tell you how often others get fooled. They show the defenses holding
+against a model that improvises.
 
 ## What we learned
 

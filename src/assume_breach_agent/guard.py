@@ -218,6 +218,11 @@ class Guard:
                 seen |= label
             return seen
 
+    def params(self, name: str) -> tuple[str, ...] | None:
+        """The arguments ``name`` was declared with, or ``None`` if nobody declared it."""
+        tool = self._tools.get(name)
+        return None if tool is None else tool.params
+
     def user_said(self, text: str) -> None:
         """Adds a later message from the user. It is trusted like the first one, so pass only
         what the user typed: never a tool result, a quoted email or the model's own words."""
