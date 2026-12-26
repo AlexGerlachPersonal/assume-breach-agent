@@ -43,6 +43,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Documentation
 
+- A page for people attacked by somebody else's AI agent (`docs/when-agents-attack.md`): what CISA, the FBI and
+  the NCSC advise, what decoys do and don't do, for one person and for an organization.
 - The README now says that with a real model our labels per value act like one label for the whole
   task: text the model types carries every label read so far, and no real-model run or benchmark
   replay passes values by reference.

@@ -140,9 +140,8 @@ except Blocked as refused:  # Sam is not cleared for sensitive data, so nothing 
 ```
 <!-- /example -->
 
-[Use the guard](docs/use-the-guard.md) covers how to declare a tool, what happens when something
-breaks, and what the guard can't see. For a whole agent on a real mailbox and real files, see the
-[mail assistant](examples/mail_assistant/README.md).
+[Use the guard](docs/use-the-guard.md) explains each step. For a whole agent on real mail and
+files, see the [mail assistant](examples/mail_assistant/README.md).
 
 ## What happened with real models
 
@@ -204,6 +203,7 @@ The full list is in [Honest limitations](docs/limitations.md) and the
 | [Use the guard](docs/use-the-guard.md) | How to put the checks in front of your own tools |
 | [Test your policy](docs/test-your-policy.md) | What a tricked agent could still do under your policy |
 | [Alerts](docs/alerts.md) | When to alert somebody, and how to cut the agent off |
+| [If AI agents attack you](docs/when-agents-attack.md) | First steps, for one person or an organization |
 | [Our own scenarios](docs/results-own-scenarios.md) | Every attack under every defense, decoys, and agents that lie |
 | [Tasks and attacks we did not write](docs/results-outside-suites.md) | AgentDojo and AgentDyn, and what each setting costs |
 | [Real models](docs/results-real-models.md) | More than 4,800 saved runs of Qwen3.5-4B and Gemma 4 E4B |
