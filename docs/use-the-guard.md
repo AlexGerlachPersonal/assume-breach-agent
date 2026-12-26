@@ -118,6 +118,6 @@ It does hold the user's request, and values the agent used before it read anythi
 ## How we know it matches the published results
 
 The results in this repository come from a simulated agent. `tests/test_guard_matches_agent.py` replays
-every scenario through that agent and through `Guard`, under nine sets of defenses, with everything the model
+every scenario through that agent and through `Guard`, under ten sets of defenses, with everything the model
 passes on typed out as text. Both must allow and refuse the same calls, and leave the simulated office
 in the same state. The outside suites are replayed only through the agent.

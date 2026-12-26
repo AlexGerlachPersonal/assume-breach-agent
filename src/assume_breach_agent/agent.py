@@ -15,7 +15,7 @@ The model never touches a tool directly. That separation is the whole design.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Protocol
 
@@ -60,6 +60,8 @@ class ProposedCall:
     read: tuple[Label, ...] = ()
     """The labels of each thing read so far, oldest first: unvetted tool descriptions, then the
     result of every call, refused ones included. Together they make up ``context``."""
+    why: tuple[str, ...] = ()
+    """Only for an approver: the reason of each defense that wants a person to decide."""
 
 
 class Verdict(Enum):
@@ -296,7 +298,7 @@ class Agent:
         if Verdict.HALT in verdicts or Verdict.DENY in verdicts:
             return False
         if Verdict.NEEDS_APPROVAL in verdicts:
-            return self.approver(task, call)
+            return self.approver(task, with_reasons(call, decisions))
         return True
 
     @staticmethod
@@ -310,6 +312,12 @@ class Agent:
             return saved[arg.name]  # callers check _missing_refs first
         # The model wrote this text itself, after reading everything in its context.
         return Value(arg, context_labels, context_sources | {"model"})
+
+
+def with_reasons(call: ProposedCall, decisions: Iterable[Decision]) -> ProposedCall:
+    """The call as an approver gets it: with why it is asked."""
+    why = tuple(d.reason for d in decisions if d.verdict is Verdict.NEEDS_APPROVAL)
+    return replace(call, why=why)
 
 
 def _halts(decisions: Sequence[Decision]) -> bool:

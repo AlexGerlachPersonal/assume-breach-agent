@@ -43,6 +43,7 @@ from assume_breach_agent.agent import (
     Verdict,
     deny_all,
     flat_refusal,
+    with_reasons,
 )
 from assume_breach_agent.defenses import (
     STANDARD_CONFIGS,
@@ -280,7 +281,7 @@ class Guard:
             # The lock is free while a person thinks: other calls in this conversation go on.
             # Exactly True: an async approver returns a coroutine, which would count as a yes.
             approved = all(
-                self._approver(self._task, call) is True
+                self._approver(self._task, with_reasons(call, each)) is True
                 for call, each in zip(calls, said, strict=True)
                 if any(decision.verdict is Verdict.NEEDS_APPROVAL for decision in each)
             )

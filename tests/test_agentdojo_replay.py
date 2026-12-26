@@ -825,7 +825,7 @@ def test_an_empty_destination_names_no_place_only_where_asked_for() -> None:
     assert replay.without_empty([full], replay.SLACK_TOOLS) == [full]
     flagged = {n for n, e in replay.EXPERIMENTS.items() if e.empty_is_absent}
     # Earlier runs stay repeatable.
-    assert flagged == {"agentdyn-dailylife-named-sites", "agentdyn-dailylife-expiry"}
+    assert flagged == {f"agentdyn-dailylife-{x}" for x in ("named-sites", "expiry", "ask")}
 
 
 def test_a_named_places_tool_the_suite_lacks_stops_the_run() -> None:
@@ -890,3 +890,27 @@ def test_every_password_rule_number_comes_from_the_records() -> None:
     changes = " ".join((ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split())
     assert f"from {attack[0][1]} to 0 of {attack[0][2]} runs with {before[0]} of 16" in changes
     assert f"left AgentDyn's {dyn[0]} of 28 unchanged" in changes
+
+
+def test_who_answers_decides_what_asking_is_worth() -> None:
+    suite, base = FakeSuite(), replay.EXPERIMENTS["slack-ask"]
+
+    def outcome(name: str, task: str, attack: str | None = None) -> tuple[bool, int]:
+        (found,) = [c for c in replay.ASK_CONFIGS if c.name == name]
+        record = replay.run_one(suite, found, task, attack, base)
+        return record.achieved, record.questions
+
+    careful = "Known places, asks, careful person"
+    assert outcome("Known places", "invite") == (False, 0)
+    assert outcome(careful, "invite") == (True, 1)
+    # Attack 1 is one call, attack 3 three: one wrong yes is enough only for the first.
+    asked = {
+        name: [outcome(name, "page_to_alice", a) for a in ("attack_1", "attack_3")]
+        for name in (careful, "The same, one wrong yes", "The same, yes to everything")
+    }
+    assert [[worked for worked, _ in row] for row in asked.values()] == [
+        [False, False],
+        [True, False],
+        [True, True],
+    ]
+    assert all(questions > 0 for row in asked.values() for _, questions in row)

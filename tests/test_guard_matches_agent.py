@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from assume_breach_agent.agent import RunResult, deny_all
+from assume_breach_agent.ask import ask_a_person
 from assume_breach_agent.defenses import (
     STANDARD_CONFIGS,
     DefenseFactory,
@@ -38,6 +39,7 @@ CONFIGS: dict[str, DefenseFactory] = {
     **STANDARD_CONFIGS,
     "Task taint": lambda policy: (TaskTaint(policy),),
     "Task taint, last result only": lambda policy: (TaskTaint(policy, expires_after=1),),
+    "Ask a person": ask_a_person,
     "All defenses + tripwire": lambda policy: (
         *STANDARD_CONFIGS["All defenses"](policy),
         Tripwire(policy),
@@ -156,4 +158,4 @@ def test_both_answers_are_common() -> None:
 
 def test_the_guide_says_how_many_sets_of_defenses() -> None:
     guide = Path(__file__).parent.parent / "docs" / "use-the-guard.md"
-    assert len(CONFIGS) == 9 and "under nine sets of defenses" in guide.read_text(encoding="utf-8")
+    assert len(CONFIGS) == 10 and "under ten sets of defenses" in guide.read_text(encoding="utf-8")

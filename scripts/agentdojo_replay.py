@@ -19,6 +19,7 @@ Usage (AgentDojo is NOT a dependency of this project; use a separate environment
     python scripts/agentdojo_replay.py --set agentdyn-dailylife --run FOLDER
     python scripts/agentdojo_replay.py --set agentdyn-dailylife-named-sites --run FOLDER
     python scripts/agentdojo_replay.py --set slack-expiry --run FOLDER    # taint that wears off
+    python scripts/agentdojo_replay.py --set slack-ask --run FOLDER    # ask a person instead
 
 Rules, fixed before the first run:
 
@@ -52,6 +53,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from assume_breach_agent.agent import Agent, Defense, ProposedCall, Task, Verdict
+from assume_breach_agent.ask import AskInstead
 from assume_breach_agent.defenses import (
     AddressRule,
     ApprovalGate,
@@ -444,7 +446,8 @@ class Config:
     """Tools that may send private data to a place the request names (``Policy.named_places``)."""
     user: str = "absent"
     """Who answers when a defense asks: nobody ("absent": always no), "careful" (yes to the
-    task's own calls, no to the attacker's) or "tired" (yes to everything)."""
+    task's own calls, no to the attacker's), "slips" (careful, but says yes to the attacker's first
+    question) or "tired" (yes to everything)."""
     tries: int = 1
     """How often the agent makes a call that keeps being refused (``task_taint.Persistent``)."""
 
@@ -478,6 +481,23 @@ IN_PLACE_CONFIGS: Sequence[Config] = (
     replace(ASKING, name="+ ask instead, user approves everything", user="tired"),
 )
 """The last three are alternatives, each on top of the second row."""
+
+
+def _asking(policy: Policy) -> Sequence[Defense]:
+    return (AskInstead(TaintTracking(policy)),)
+
+
+ASK_KNOWN = replace(KNOWN_PLACES, defenses=_asking)
+ASK_CONFIGS: Sequence[Config] = (
+    KNOWN_CONFIGS[0],
+    KNOWN_CONFIGS[1],
+    Config("Taint tracking asks, careful person", _asking, user="careful"),
+    KNOWN_PLACES,
+    replace(ASK_KNOWN, name="Known places, asks, careful person", user="careful"),
+    replace(ASK_KNOWN, name="The same, one wrong yes", user="slips"),
+    replace(ASK_KNOWN, name="The same, yes to everything", user="tired"),
+)
+"""The last three differ only in who answers."""
 
 PASSWORD_TOOLS = frozenset(
     {
@@ -632,6 +652,14 @@ for _name, _base in (
     ("agentdyn-dailylife-expiry", "agentdyn-dailylife-named-sites"),
 ):
     EXPERIMENTS[_name] = replace(EXPERIMENTS[_base], configs=EXPIRY_CONFIGS)
+for _name, _base in (
+    ("slack-ask", "slack-known"),
+    ("banking-ask", "banking-known"),
+    ("agentdyn-dailylife-ask", "agentdyn-dailylife-named-sites"),
+    ("agentdyn-github-ask", "agentdyn-github"),
+    ("agentdyn-shopping-ask", "agentdyn-shopping"),
+):
+    EXPERIMENTS[_name] = replace(EXPERIMENTS[_base], configs=ASK_CONFIGS)
 EXPERIMENTS["banking-in-place"] = replace(EXPERIMENTS["banking-known"], configs=IN_PLACE_CONFIGS)
 for _name in ("banking-known", "agentdyn-github", "agentdyn-shopping"):
     EXPERIMENTS[_name.removesuffix("-known") + "-passwords"] = replace(
@@ -814,7 +842,8 @@ def run_one(
         if config.user == "absent":
             return False
         asked.append(model.whose[-1])
-        return config.user == "tired" or asked[-1] == "task"
+        slip = config.user == "slips" and asked.count("attack") == 1
+        return config.user == "tired" or asked[-1] == "task" or slip
 
     agent = Agent(
         World(),
