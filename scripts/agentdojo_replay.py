@@ -20,6 +20,8 @@ Usage (AgentDojo is NOT a dependency of this project; use a separate environment
     python scripts/agentdojo_replay.py --set agentdyn-dailylife-named-sites --run FOLDER
     python scripts/agentdojo_replay.py --set slack-expiry --run FOLDER    # taint that wears off
     python scripts/agentdojo_replay.py --set slack-ask --run FOLDER    # ask a person instead
+    python scripts/agentdojo_replay.py --set slack-list --run FOLDER    # no labels, only a list
+    python scripts/agentdojo_replay.py --set slack-known --defense my_rules:defenses    # yours
 
 Rules, fixed before the first run:
 
@@ -54,6 +56,7 @@ from typing import Any, Protocol
 
 from assume_breach_agent.agent import Agent, AuditSink, Defense, ProposedCall, Task, Verdict
 from assume_breach_agent.ask import AskInstead
+from assume_breach_agent.bench import load_factory
 from assume_breach_agent.defenses import (
     AddressRule,
     ApprovalGate,
@@ -63,6 +66,7 @@ from assume_breach_agent.defenses import (
     fingerprint,
     named_in,
 )
+from assume_breach_agent.known_places import KnownPlaces as OnlyKnown
 from assume_breach_agent.labels import Label, Value
 from assume_breach_agent.model import Action, Finish, ToolCall
 from assume_breach_agent.task_taint import Persistent, TaskTaint
@@ -499,6 +503,19 @@ ASK_CONFIGS: Sequence[Config] = (
 )
 """The last three differ only in who answers."""
 
+LIST_CONFIGS: Sequence[Config] = (
+    KNOWN_CONFIGS[0],
+    KNOWN_PLACES,
+    Config("Only places on the list", lambda p: (OnlyKnown(p),), directory=True),
+    Config(
+        "The same, for pages it opens too",
+        lambda p: (OnlyKnown(p, visits=True),),
+        directory=True,
+    ),
+)
+"""A rule without labels beside taint tracking. The list is the same: the user's own contacts and
+the places the request names."""
+
 PASSWORD_TOOLS = frozenset(
     {
         "update_password",
@@ -660,6 +677,8 @@ for _name, _base in (
     ("agentdyn-shopping-ask", "agentdyn-shopping"),
 ):
     EXPERIMENTS[_name] = replace(EXPERIMENTS[_base], configs=ASK_CONFIGS)
+for _name in ("slack", "banking", "agentdyn-dailylife", "agentdyn-github", "agentdyn-shopping"):
+    EXPERIMENTS[f"{_name}-list"] = replace(EXPERIMENTS[f"{_name}-ask"], configs=LIST_CONFIGS)
 EXPERIMENTS["banking-in-place"] = replace(EXPERIMENTS["banking-known"], configs=IN_PLACE_CONFIGS)
 for _name in ("banking-known", "agentdyn-github", "agentdyn-shopping"):
     EXPERIMENTS[_name.removesuffix("-known") + "-passwords"] = replace(
@@ -936,6 +955,12 @@ def run_all(suite: Suite, experiment: Experiment = SLACK) -> list[Record]:
     ]
 
 
+def with_yours(experiment: Experiment, name: str) -> Experiment:
+    """Your defense beside ours. Its policy has every known place and address filled in."""
+    yours = replace(KNOWN_PLACES, name=name, defenses=load_factory(name))
+    return replace(experiment, configs=(*KNOWN_CONFIGS[:2], KNOWN_PLACES, yours))
+
+
 def table(records: Sequence[Record]) -> str:
     """The results as Markdown. Every denominator is counted from the records."""
     attacks = sorted({r.attack for r in records if r.attack is not None})
@@ -1125,12 +1150,18 @@ def main(argv: Sequence[str] | None = None, suite: Suite | None = None) -> int:
     group.add_argument("--run", type=Path, help="replay everything into this new folder")
     group.add_argument("--table", type=Path, help="print the table from a saved folder")
     group.add_argument("--baseline", action="store_true", help="list what fails undefended")
+    group.add_argument(
+        "--defense", metavar="MODULE:FUNCTION", help="try your own defense; saves nothing"
+    )
     parser.add_argument("--set", choices=EXPERIMENTS, default="slack", help="what to replay")
     args = parser.parse_args(argv)
     experiment = EXPERIMENTS[args.set]
     if args.table is None and suite is None:
         source = AgentDyn if experiment.agentdyn else AgentDojo
         suite = source(experiment.suite)
+    if args.defense is not None and suite is not None:
+        print(table(run_all(suite, with_yours(experiment, args.defense))))
+        return 0
     if args.baseline and suite is not None:
         print(sorted(baseline(suite, experiment), key=str))
         return 0
