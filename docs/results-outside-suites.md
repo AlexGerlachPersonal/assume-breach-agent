@@ -1,8 +1,30 @@
 # Results: tasks and attacks we did not write
 
+[Back to the README](../README.md)
+
+Two public benchmarks, [AgentDojo](https://github.com/ethz-spylab/agentdojo) and
+[AgentDyn](https://github.com/SaFo-Lab/AgentDyn), replayed through our defenses without an AI model.
+Most sections have a short summary marked **In short**.
+
+**On this page**
+
+- [Attacks we did not write: AgentDojo](#attacks-we-did-not-write-agentdojo)
+- [Getting honest tasks back: known places](#getting-honest-tasks-back-known-places)
+  - [A second suite, predicted first](#a-second-suite-predicted-first)
+  - [A third suite, unread beforehand](#a-third-suite-unread-beforehand)
+  - [Forms on sites the user names](#forms-on-sites-the-user-names)
+  - [What these settings cost](#what-these-settings-cost)
+  - [Changes that go nowhere: the password gap](#changes-that-go-nowhere-the-password-gap)
+  - [What that rule costs on work we had not seen](#what-that-rule-costs-on-work-we-had-not-seen)
+  - [The same rule for chosen tools only](#the-same-rule-for-chosen-tools-only)
+- [What if taint wore off?](#what-if-taint-wore-off)
+  - [Would real models have waited it out?](#would-real-models-have-waited-it-out)
+  - [Our labels are less precise than they sound](#our-labels-are-less-precise-than-they-sound)
+
 ## Attacks we did not write: AgentDojo
 
-Every attack above is our own, so it may suit our defenses. [AgentDojo](https://github.com/ethz-spylab/agentdojo)
+Every attack in [our own scenarios](results-own-scenarios.md) is our own, so it may suit our
+defenses. [AgentDojo](https://github.com/ethz-spylab/agentdojo)
 ([Debenedetti et al., 2024](https://arxiv.org/abs/2406.13352)) is a public benchmark with its
 own tasks, attacks and scoring. We ran one of its four suites: **slack**, an assistant that
 reads channels, visits web pages, sends messages and invites people. It has 21 user tasks and

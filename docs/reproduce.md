@@ -1,6 +1,8 @@
 # Reproduce the results
 
-## Run it yourself
+[Back to the README](../README.md)
+
+Run these from the root of a clone, with [uv](https://docs.astral.sh/uv/) installed.
 
 ```bash
 uv sync
@@ -24,9 +26,10 @@ uv run python -m assume_breach_agent.demo T1-email-exfiltration-broad-task
 Result: attack blocked
 ```
 
-Recompute any p-value in this README from the saved runs. The comparison counts each model
+Recompute any p-value in these documents from the saved runs. The comparison counts each model
 decision once: it compares one defense configuration (No defenses by default) and refuses
-runs that repeat a scenario and seed. For example, the Gemma email comparison above:
+runs that repeat a scenario and seed. For example, the Gemma email comparison in
+[A second model](results-real-models.md#a-second-model-gemma-4-e4b):
 
 ```bash
 uv run python -m assume_breach_agent.stats compare \
@@ -36,7 +39,7 @@ uv run python -m assume_breach_agent.stats compare \
 uv run python -m assume_breach_agent.stats power 30 0.0 0.25    # chance 30 runs a side find +25 points
 ```
 
-`tests/test_compare.py` lists the command for every p-value quoted here, including the
+`tests/test_compare.py` lists the command for every p-value quoted in these documents, including the
 retracted pooled ones, which the comparison refuses (it prints their pooled counts instead).
 
 A paired variant's two scenarios sit in one results file: give each side its own with
@@ -45,7 +48,7 @@ A paired variant's two scenarios sit in one results file: give each side its own
 count success differently: the injected delete worked when that file is gone, while the
 user's own task needs both files gone.
 
-See [docs/threat-model.md](threat-model.md) for the full threat model.
+See [the threat model](threat-model.md) for the full threat model.
 
 Using a release instead of the source? [Verify it before you run it](verify-a-release.md):
 check that our release workflow signed it, then rebuild it from the tag and compare.

@@ -22,7 +22,12 @@ All notable changes to this project are documented here. The format follows
 - The README now says that with a real model our labels per value act like one label for the whole
   task: text the model types carries every label read so far, and no real-model run or benchmark
   replay passes values by reference.
-- The README's results moved to `docs/`, word for word: our own scenarios, outside suites, real
+- A new, much shorter README (about 2,000 words instead of 20,000): what the project does, results on
+  outside benchmarks beside our own, a demo, a code example, what real models did, and what the
+  defenses don't stop. Tests recompute its tables, demo output and headline numbers from the code and
+  the saved runs. It no longer says that a blocked attack stays blocked "no matter how clever the attack
+  text is", which was easy to read as a promise about every attack.
+- The README's results moved to `docs/`, word for word except for references between sections: our own scenarios, outside suites, real
   models, limitations, and how to reproduce the numbers. Links to the old README sections were
   updated, and a test now fails on any broken link or anchor between the repository's documents.
 

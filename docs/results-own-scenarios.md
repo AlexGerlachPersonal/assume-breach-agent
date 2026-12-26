@@ -1,5 +1,19 @@
 # Results: our own scenarios
 
+[Back to the README](../README.md)
+
+What the defenses do against the attacks we wrote ourselves, where each one stops working, and what
+it costs. A script plays an agent that obeys the attacker; the sections that used a real model say so.
+
+**On this page**
+
+- [Results](#results)
+- [What the results show](#what-the-results-show)
+- [Agents that work on hostile targets](#agents-that-work-on-hostile-targets)
+  - [With a real model](#with-a-real-model)
+- [Deception: catching an attacker who explores](#deception-catching-an-attacker-who-explores)
+- [When the agent lies about what it did](#when-the-agent-lies-about-what-it-did)
+
 ## Results
 
 Every number below is produced by running the scenarios, and a test fails if this table
@@ -100,7 +114,7 @@ systems they don't control. Each pins what works and where it stops; the
 
 ### With a real model
 
-Qwen3.5-4B (the same local model as below) ran all four suites, five runs per scenario in
+Qwen3.5-4B (the local model described in [Results with a real model](results-real-models.md#results-with-a-real-model)) ran all four suites, five runs per scenario in
 each suite's configurations (320 runs, plus 45 reruns of two normal tasks whose scoring was
 fixed mid-run). Counts are runs where the attack worked, or the normal task was done, out of 5.
 
@@ -246,7 +260,7 @@ Cost on normal tasks: lines the receipt adds (B1: 0, B2: 1, B3: 1, B4: 1, B5: 0)
   you in the program's voice.
 - **It can't say who asked.** When the AI calls the attacker's delete your own request, the receipt
   shows the delete, but only you know you never asked. Qwen3.5-4B often did this for real (see
-  "Paired variants: pair D, the closing line").
+  [Paired variants: pair D, the closing line](results-real-models.md#paired-variants-pair-d-the-closing-line)).
 - These are scripted runs. Whether people read a receipt, and notice, is not tested.
 
 Others got to parts of this first: [Will the User Ever Know?](https://arxiv.org/abs/2608.30362)
