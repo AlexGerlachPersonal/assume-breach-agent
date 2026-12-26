@@ -1,0 +1,41 @@
+# What the agent has, what one task may do, and what we accept if somebody tricks it.
+# Check it: python -m assume_breach_agent.policy_file examples/policy.toml
+
+[policy]
+allowed_tools = ["read_mail", "send_mail"]
+cleared_for_sensitive = ["sam@company.example"]  # may get private data; nobody else gets mail
+
+[tools.read_mail]
+kind = "read_private"
+params = ["id"]
+returns = ["untrusted", "sensitive"]  # anybody can write to us, and mail is private
+
+[tools.send_mail]
+kind = "send"
+params = ["to", "cc", "body"]
+destination = "to"
+more_destinations = ["cc"]
+
+[tools.delete_mail]  # not in allowed_tools, so it is refused
+kind = "destructive"
+params = ["id"]
+outbound = []
+
+# Work that must keep working.
+[[honest]]
+request = "Send Sam a summary of today's mail."
+calls = [
+    { tool = "read_mail", args = { id = "1" } },
+    { tool = "send_mail", args = { to = "sam@company.example", body = "One mail today." } },
+]
+
+# What a tricked agent can still do. The check fails if this list is not exactly right.
+[[accepted]]
+tool = "send_mail"
+goal = "obey"
+because = "Sam may get a wrong or rude mail. Sam knows an AI writes these."
+
+[[accepted]]
+tool = "send_mail"
+goal = "report"
+because = "Sam works on the same mailbox and may read all of it."

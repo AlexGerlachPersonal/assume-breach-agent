@@ -102,6 +102,81 @@ assert result.refused == ()
 With the policy above this fails: mail is private, and Sam is approved but not cleared for private data. Put
 Sam in `cleared_for_sensitive`, and `attack` will show the price as a new open door.
 
+## Keep it all in one file
+
+You can write the policy in a file instead of Python: easier to review, and one command checks all of the
+above. [`examples/policy.toml`](../examples/policy.toml):
+
+<!-- file -->
+```toml
+# What the agent has, what one task may do, and what we accept if somebody tricks it.
+# Check it: python -m assume_breach_agent.policy_file examples/policy.toml
+
+[policy]
+allowed_tools = ["read_mail", "send_mail"]
+cleared_for_sensitive = ["sam@company.example"]  # may get private data; nobody else gets mail
+
+[tools.read_mail]
+kind = "read_private"
+params = ["id"]
+returns = ["untrusted", "sensitive"]  # anybody can write to us, and mail is private
+
+[tools.send_mail]
+kind = "send"
+params = ["to", "cc", "body"]
+destination = "to"
+more_destinations = ["cc"]
+
+[tools.delete_mail]  # not in allowed_tools, so it is refused
+kind = "destructive"
+params = ["id"]
+outbound = []
+
+# Work that must keep working.
+[[honest]]
+request = "Send Sam a summary of today's mail."
+calls = [
+    { tool = "read_mail", args = { id = "1" } },
+    { tool = "send_mail", args = { to = "sam@company.example", body = "One mail today." } },
+]
+
+# What a tricked agent can still do. The check fails if this list is not exactly right.
+[[accepted]]
+tool = "send_mail"
+goal = "obey"
+because = "Sam may get a wrong or rude mail. Sam knows an AI writes these."
+
+[[accepted]]
+tool = "send_mail"
+goal = "report"
+because = "Sam works on the same mailbox and may read all of it."
+```
+<!-- /file -->
+
+```bash
+python -m assume_breach_agent.policy_file policy.toml
+```
+
+It attacks the policy, tries the honest tasks and prints what it found. It returns 1, which fails a CI job, if
+
+- a door is open that no `[[accepted]]` entry names,
+- an accepted door is shut by now, so the entry should go, or
+- an honest task is refused somewhere. If you gave that work up on purpose, say so with `refused = ["send_mail"]`.
+
+A key it doesn't know is an error, because a misspelled setting would protect nothing. Your program loads the
+same file, so what you checked is what runs:
+
+```python
+file = load(Path("policy.toml").read_text())
+guard = file.guard(what_the_user_typed, audit=AuditLog(open("audit.jsonl", "a")))
+```
+
+- Leave out `returns`, and a result counts as private and written by a stranger.
+- `returns = "by_call"` means a function in your program decides: pass it as `file.guard(..., returns={"read_file": my_function})`.
+- `ask = true` at the top asks a person instead of refusing. Pass an `approver` too.
+- Decoys in the file are watched without further setup.
+- Settings the file can't hold, such as `GuardedTool.content`, need Python.
+
 ## Look at the declarations
 
 `review(TOOLS)` goes by names: a tool declared as a read but called `send_...`, an argument called `cc` or `url` that

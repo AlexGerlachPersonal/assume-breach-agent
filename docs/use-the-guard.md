@@ -57,6 +57,7 @@ A send tool's result can carry a stranger's words too, for example in a bounce m
 Write it from what the user asked, before the agent reads anything. Never let the model write it.
 
 Then [attack your own policy](test-your-policy.md): one call shows what a tricked agent could still do with it.
+Or write both steps in [one file that a command can check](test-your-policy.md#keep-it-all-in-one-file).
 
 **3. Send every call through one `Guard` per task.** It remembers what that task has read. One guard
 shared by two users would mix up their data; a new guard for each message would forget.

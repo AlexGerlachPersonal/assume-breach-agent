@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A policy in a file (`assume_breach_agent.policy_file`): the policy, the tools, honest tasks that must keep
+  working, and what you accept that a tricked agent can still do, each with a reason. One command attacks it
+  and fails if the file and the result differ, so it fits in CI. `load(...).guard(...)` runs the same file. See
+  `docs/test-your-policy.md` and `examples/policy.toml`.
 - A bench for any defense: `python -m assume_breach_agent.bench my_rules:defenses` shows which of our
   scenarios' attacks yours stops and which honest tasks it breaks, beside ours, and
   `scripts/agentdojo_replay.py --defense` does the same on outside suites. See `docs/bench-your-defense.md`.
