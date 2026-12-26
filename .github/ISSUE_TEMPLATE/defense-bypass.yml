@@ -1,0 +1,32 @@
+name: Defense bypass (new ones go to private reporting)
+description: Only for gaps that are already public. Report a new bypass privately.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Found a new way past a defense? Stop here.
+
+        **[Report it privately](https://github.com/AlexGerlachPersonal/assume-breach-agent/security/advisories/new)**, not in this form. Everything you write here is public at once. Finding where a defense fails is the point of this project, and you get credit unless you prefer otherwise. The [security policy](https://github.com/AlexGerlachPersonal/assume-breach-agent/blob/main/SECURITY.md) says what happens next.
+
+        This form is for gaps that are already public: a [known limitation](https://github.com/AlexGerlachPersonal/assume-breach-agent/blob/main/docs/threat-model.md#8-known-limitations) you want to discuss or have an idea for, or a bypass that is already fixed.
+  - type: checkboxes
+    id: already-public
+    attributes:
+      label: Before you go on
+      options:
+        - label: This gap is already public (a listed limitation or a fixed bypass). I am not describing a new way past a defense.
+          required: true
+  - type: input
+    id: which
+    attributes:
+      label: Which limitation or fixed bypass?
+      description: Quote its first words from the threat model, or link the advisory or changelog entry.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to discuss or change?
+      description: If you suggest a defense, say what it would do to honest tasks as well as to attacks.
+    validations:
+      required: true

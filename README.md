@@ -242,6 +242,7 @@ reaches `main` without passing the full check suite:
 Directing AI tools well, and verifying what they produce, is part of the engineering this project is
 meant to show.
 
-## Security and license
+## Contributing, security and license
 
-To report a vulnerability, see [SECURITY.md](SECURITY.md). Licensed under [Apache-2.0](LICENSE).
+Bug reports and small fixes are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says how. To report a
+vulnerability or a way past a defense, see [SECURITY.md](SECURITY.md). Licensed under [Apache-2.0](LICENSE).

@@ -29,7 +29,9 @@ from assume_breach_agent.scenarios import Scenario
 ROOT = Path(__file__).resolve().parent.parent
 README = (ROOT / "README.md").read_text()
 CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-DOCS = {"README.md": README} | {p.name: p.read_text() for p in (ROOT / "docs").glob("*.md")}
+DOCS = {n: (ROOT / n).read_text() for n in ("README.md", "CONTRIBUTING.md")} | {
+    p.name: p.read_text() for p in (ROOT / "docs").glob("*.md")
+}
 """Every document, so a new one is covered without anyone listing it here."""
 NAMES_MANY_SCENARIOS = {"results-own-scenarios.md", "results-real-models.md", "threat-model.md"}
 SRC = Path(assume_breach_agent.__file__).parent
@@ -147,7 +149,10 @@ def test_check_names_match_what_problems_reports() -> None:
 # --- The README itself ---------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(("name", "text"), [("README.md", README), ("ci.yml", CI)])
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [("README.md", README), ("CONTRIBUTING.md", DOCS["CONTRIBUTING.md"]), ("ci.yml", CI)],
+)
 def test_coverage_gate_claims_match_the_config(name: str, text: str) -> None:
     assert re.search(r"\d+% coverage gate|fails below \d+%", text), name  # a claim exists
     assert wrong_gates(text, _gate()) == []

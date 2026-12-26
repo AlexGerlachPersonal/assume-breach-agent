@@ -31,6 +31,9 @@ All notable changes to this project are documented here. The format follows
   models, limitations, and how to reproduce the numbers. Links to the old README sections were
   updated, and a test now fails on any broken link or anchor between the repository's documents.
 
+- A contributing guide, and issue forms for bugs and for defense gaps that are already public. Both
+  forms send new bypasses to private reporting before they ask anything.
+
 ### Changed
 
 - `python -m assume_breach_agent.report` takes `--write` or `--check` with no file name and covers
