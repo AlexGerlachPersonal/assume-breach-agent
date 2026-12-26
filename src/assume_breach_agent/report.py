@@ -146,7 +146,7 @@ def render_deception() -> str:
         f"False alarms: {alarms} of {len(trials)} normal-task runs tripped the wire "
         f"({len(benign)} tasks, both placements, {len(tripwired)} configurations with the "
         "tripwire; decoy file and decoy tool both planted). These are scripted runs; real-model "
-        "false-alarm rates are still to measure.",
+        "false-alarm rates are reported below.",
     ]
     return "\n".join(lines)
 
